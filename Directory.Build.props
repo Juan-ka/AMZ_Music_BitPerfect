@@ -3,8 +3,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Company>AmazonBitPerfect</Company>
-    <Product>AmazonBitPerfect</Product>
+    <Company>AMZ_Music_BitPerfect</Company>
+    <Product>AMZ_Music_BitPerfect</Product>
     <Version>0.1.0</Version>
   </PropertyGroup>
 </Project>

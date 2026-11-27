@@ -1,4 +1,4 @@
-# AmazonBitPerfect
+# AMZ_Music_BitPerfect
 
 **Amazon Music bit-perfect en Windows.** Ajusta tu DAC USB a la frecuencia de cada canción, hace que suene la mejor versión disponible y comprueba que las muestras llegan intactas al DAC.
 
@@ -6,7 +6,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/panel-oscuro.png">
-  <img src="docs/capturas/panel-claro.png" alt="Panel de AmazonBitPerfect junto al reloj" width="380">
+  <img src="docs/capturas/panel-claro.png" alt="Panel de AMZ_Music_BitPerfect junto al reloj" width="380">
 </picture>
 
 > Proyecto independiente, sin relación con Amazon. «Amazon Music» es una marca de Amazon.com, Inc. o sus filiales.
@@ -44,8 +44,8 @@ El modo exclusivo de Amazon no lo resuelve: Amazon lo abandona al primer cambio 
 
 ## Instalación
 
-1. Descarga `AmazonBitPerfect.exe` de la [última versión](../../releases/latest).
-2. Guárdalo en una carpeta, por ejemplo `C:\Apps\AmazonBitPerfect\`, y ábrelo. No hay que instalar nada: es un único archivo de unos 78 MB que lleva .NET dentro. La primera vez tarda unos segundos en arrancar.
+1. Descarga `AMZ_Music_BitPerfect.exe` de la [última versión](../../releases/latest).
+2. Guárdalo en una carpeta, por ejemplo `C:\Apps\AMZ_Music_BitPerfect\`, y ábrelo. No hay que instalar nada: es un único archivo de unos 78 MB que lleva .NET dentro. La primera vez tarda unos segundos en arrancar.
 3. El .exe no está firmado, así que Windows puede mostrar «Windows protegió su PC». Pulsa «Más información» y después «Ejecutar de todas formas».
 4. El asistente te pide tres cosas: el DAC, dónde van los sonidos de Windows y si quieres que arranque con Windows.
 
@@ -58,7 +58,7 @@ Para actualizar: cierra la app (clic derecho en el icono, «Salir») y sustituye
 - La salida de Amazon Music queda fijada en el DAC. Es el ajuste por aplicación de Windows: Configuración > Sistema > Sonido > Mezclador de volumen.
 - El formato del DAC en modo compartido, el mismo que aparece en las propiedades avanzadas del dispositivo. Al cerrar la app, el DAC queda en su máximo.
 - Opcionalmente, el dispositivo de salida predeterminado de Windows y el inicio con Windows (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
-- Ajustes en `%APPDATA%\AmazonBitPerfect\` y registro de actividad en `%LOCALAPPDATA%\AmazonBitPerfect\registro\`.
+- Ajustes en `%APPDATA%\AMZ_Music_BitPerfect\` y registro de actividad en `%LOCALAPPDATA%\AMZ_Music_BitPerfect\registro\`.
 - **No se conecta a internet.** Solo lee el log local de Amazon Music. El audio que analiza no se guarda: solo se cuentan las muestras en memoria.
 
 ## Cómo funciona
@@ -89,7 +89,7 @@ dotnet test
 .\publicar.ps1
 ```
 
-`publicar.ps1` pasa las pruebas y deja `publish\AmazonBitPerfect.exe`.
+`publicar.ps1` pasa las pruebas y deja `publish\AMZ_Music_BitPerfect.exe`.
 
 ## Licencia
 
@@ -99,7 +99,7 @@ dotnet test
 
 ## English
 
-**Bit-perfect Amazon Music on Windows.** AmazonBitPerfect is a tray app that:
+**Bit-perfect Amazon Music on Windows.** AMZ_Music_BitPerfect is a tray app that:
 
 - switches your USB DAC to each track's sample rate;
 - makes sure the best available version plays;
@@ -133,7 +133,7 @@ Amazon's exclusive mode doesn't help: Amazon drops it at the first rate change.
 
 **Install:**
 
-1. Download `AmazonBitPerfect.exe` from the [latest release](../../releases/latest).
+1. Download `AMZ_Music_BitPerfect.exe` from the [latest release](../../releases/latest).
 2. Put it in a folder and run it. It is a single self-contained file of about 78 MB; .NET is included.
 3. The exe is not signed, so Windows SmartScreen may warn you: choose "More info", then "Run anyway".
 4. A wizard asks for your DAC, the output for Windows sounds and whether to start with Windows.
@@ -145,7 +145,7 @@ Amazon's exclusive mode doesn't help: Amazon drops it at the first rate change.
 - Amazon's per-app output, fixed on the DAC.
 - The DAC's shared-mode format (left at its maximum on exit).
 - Optionally, the default output device and start with Windows (HKCU Run key).
-- Settings in `%APPDATA%\AmazonBitPerfect\` and an activity log in `%LOCALAPPDATA%\AmazonBitPerfect\registro\`.
+- Settings in `%APPDATA%\AMZ_Music_BitPerfect\` and an activity log in `%LOCALAPPDATA%\AMZ_Music_BitPerfect\registro\`.
 
 It never connects to the internet. It only reads Amazon Music's local log, and the audio it checks is counted in memory, never stored.
 
@@ -168,6 +168,6 @@ It never connects to the internet. It only reads Amazon Music's local log, and t
 **Build:**
 
 1. Install the .NET 10 SDK.
-2. Run `.\publicar.ps1`. It runs the tests and builds `publish\AmazonBitPerfect.exe`.
+2. Run `.\publicar.ps1`. It runs the tests and builds `publish\AMZ_Music_BitPerfect.exe`.
 
 **License:** [MIT](LICENSE), provided as is, without warranty.

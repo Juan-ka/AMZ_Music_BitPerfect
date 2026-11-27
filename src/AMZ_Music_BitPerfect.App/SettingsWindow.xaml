@@ -1,0 +1,36 @@
+<Window x:Class="AMZ_Music_BitPerfect.App.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AMZ_Music_BitPerfect · Ajustes"
+        Width="540" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" Icon="/app.ico"
+        FontFamily="Segoe UI Variable Text, Segoe UI">
+    <StackPanel Margin="24,18,24,20">
+        <TextBlock Style="{StaticResource Titulo}" Text="Ajustes" />
+
+        <TextBlock Style="{StaticResource Seccion}" Text="DAC" />
+        <ComboBox x:Name="DacCombo" DisplayMemberPath="Name" />
+        <TextBlock Style="{StaticResource TextoSuave}" Margin="0,6,0,0"
+                   Text="Amazon Music saldrá siempre por este dispositivo y la app ajustará su frecuencia a cada canción." />
+
+        <TextBlock Style="{StaticResource Seccion}" Text="Sonidos de Windows y otras apps" />
+        <ComboBox x:Name="WindowsCombo" DisplayMemberPath="Name" />
+        <TextBlock x:Name="WindowsHint" Style="{StaticResource TextoSuave}" Margin="0,6,0,0" />
+
+        <TextBlock Style="{StaticResource Seccion}" Text="Funcionamiento" />
+        <CheckBox x:Name="ReloadCheck" Content="Recargar la canción si Amazon la preparó en peor calidad" />
+        <TextBlock Style="{StaticResource TextoSuave}" Margin="28,0,0,10"
+                   Text="Pasa si eliges música mientras suena otra a menor frecuencia. La app silencia Amazon un par de segundos, le hace preparar la canción de nuevo con el DAC al máximo y la canción empieza en su mejor versión. Sin esto, la app mantiene el bit-perfect de lo que suene, aunque a veces no sea la mejor versión." />
+        <CheckBox x:Name="ParkCheck" Content="Poner el DAC al máximo en pausa" />
+        <TextBlock Style="{StaticResource TextoSuave}" Margin="28,0,0,10"
+                   Text="Así la música que elijas estando en pausa se prepara directamente en su mejor versión, sin recargas." />
+        <CheckBox x:Name="StartupCheck" Content="Iniciar con Windows" />
+        <TextBlock x:Name="StartupHint" Style="{StaticResource TextoSuave}" Margin="28,0,0,0" />
+
+        <DockPanel Margin="0,22,0,0" LastChildFill="False">
+            <Button x:Name="WizardButton" Content="Abrir el asistente de configuración" Padding="12,5" />
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="Cerrar" Padding="18,5"
+                    Style="{DynamicResource AccentButtonStyle}" IsDefault="True" IsCancel="True" />
+        </DockPanel>
+    </StackPanel>
+</Window>
