@@ -119,6 +119,18 @@ public static class AudioEndpoints
         }
     }
 
+    /// <summary>Sets Windows' volume for the endpoint (scalar 0–1) and unmutes it.</summary>
+    internal static void SetVolume(IMMDevice device, float level)
+    {
+        var volume = Activate<IAudioEndpointVolume>(device);
+        try
+        {
+            volume.SetMasterVolumeLevelScalar(level, IntPtr.Zero);
+            volume.SetMute(false, IntPtr.Zero);
+        }
+        finally { Marshal.ReleaseComObject(volume); }
+    }
+
     /// <summary>Windows' volume for the endpoint (scalar 0–1) and mute.</summary>
     internal static (float Level, bool Muted) Volume(IMMDevice device)
     {

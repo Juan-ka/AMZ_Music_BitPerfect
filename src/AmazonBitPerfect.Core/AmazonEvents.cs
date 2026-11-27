@@ -45,3 +45,9 @@ public sealed record TrackPlayed(DateTime Time, string Asin, int Bitrate, int Mi
 
 /// <summary>Windows invalidated Amazon's audio stream (usually because the DAC format changed).</summary>
 public sealed record OutputInvalidated(DateTime Time) : AmazonEvent(Time);
+
+/// <summary>
+/// A playback command from Amazon's own interface (a click): StartPlayback, PlayNextTrack,
+/// PlayPreviousTrack or PausePlayback. The app's commands (WM_APPCOMMAND) do not appear this way.
+/// </summary>
+public sealed record UserCommand(DateTime Time, string Name) : AmazonEvent(Time);

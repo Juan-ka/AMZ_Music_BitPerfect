@@ -2,6 +2,27 @@ using AmazonBitPerfect.Core;
 
 namespace AmazonBitPerfect.Tests;
 
+public class AmazonLogUserCommandTests
+{
+    private static readonly DateTime T = new(2026, 11, 27, 14, 24, 14);
+
+    [Theory]
+    [InlineData("261127:132414 MorphoBrowser : I app : JsConsole : line = 1 : Comment In Log:     Command: Executing command:  StartPlayback", "StartPlayback")]
+    [InlineData("261127:132329 MorphoBrowser : I app : JsConsole : line = 1 : Comment In Log:     Command: Executing command:  PlayNextTrack", "PlayNextTrack")]
+    [InlineData("261127:132135 MorphoBrowser : I app : JsConsole : line = 1 : Comment In Log:     Command: Executing command:  PausePlayback", "PausePlayback")]
+    public void ClicksInAmazonAreRecognised(string line, string name)
+    {
+        var command = Assert.IsType<UserCommand>(AmazonLogParser.Parse(line, T));
+        Assert.Equal(name, command.Name);
+    }
+
+    [Theory]
+    [InlineData("261127:132414 MorphoBrowser : I app : JsConsole : line = 1 : Comment In Log:     Command: Executing command:  UIClick")]
+    [InlineData("261127:132414 MorphoBrowser : I app : JsConsole : line = 1 : Comment In Log:     Command: Executing command:  CheckItemEligibility")]
+    [InlineData("261127:132609 MorphoBrowser : I app : JsConsole : line = 1 : Comment In Log:     Command: Executing command:  ToggleRepeat")]
+    public void OtherCommandsAreIgnored(string line) => Assert.Null(AmazonLogParser.Parse(line, T));
+}
+
 // Real lines from AmazonMusic.log (Amazon Music for Windows 9.5.2), Phase 0.
 public class AmazonLogParserTests
 {

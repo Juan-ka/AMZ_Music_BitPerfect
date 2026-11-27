@@ -12,6 +12,9 @@ public sealed class AppSettings
     public bool ReloadEnabled { get; set; } = true;
     public bool ParkAtMaxWhenIdle { get; set; } = true;
 
+    /// <summary>The first-run wizard was finished or closed (it can be opened again from the settings).</summary>
+    public bool WizardCompleted { get; set; }
+
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AmazonBitPerfect");
     private static string FilePath => Path.Combine(Folder, "ajustes.json");
 
@@ -31,7 +34,14 @@ public sealed class AppSettings
 
     public void Save()
     {
-        Directory.CreateDirectory(Folder);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+        }
+        catch (IOException)
+        {
+            // Not saved this time: the setting still applies until the app closes.
+        }
     }
 }

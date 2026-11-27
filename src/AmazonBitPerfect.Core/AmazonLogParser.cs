@@ -44,6 +44,9 @@ public static partial class AmazonLogParser
     [GeneratedRegex(@"AUDCLNT_E_(DEVICE|RESOURCES)_INVALIDATED", Options)]
     private static partial Regex Invalidated();
 
+    [GeneratedRegex(@"Command: Executing command:\s+(?<c>StartPlayback|PlayNextTrack|PlayPreviousTrack|PausePlayback)\b", Options)]
+    private static partial Regex Command();
+
     /// <summary>The UTC stamp Amazon puts at the start of each line (to the second), converted to local time.</summary>
     public static DateTime? Timestamp(string line)
     {
@@ -81,6 +84,8 @@ public static partial class AmazonLogParser
             return new TrackPlayed(time, Upper(m, "asin"), Int(m, "br"), Int(m, "ms"));
         if (Invalidated().IsMatch(line))
             return new OutputInvalidated(time);
+        if ((m = Command().Match(line)).Success)
+            return new UserCommand(time, m.Groups["c"].Value);
         return null;
     }
 

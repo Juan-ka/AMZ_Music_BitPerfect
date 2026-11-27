@@ -1,17 +1,15 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using AmazonBitPerfect.Windows;
-using AmazonBitPerfect.Windows.Audio;
 using Forms = System.Windows.Forms;
 
 namespace AmazonBitPerfect.App;
 
 /// <summary>
-/// The icon next to the clock: its colour is the state, the tooltip the song
-/// and the format, and its menu the details, the settings and the exit.
+/// The icon next to the clock: its colour is the state and the tooltip the song.
+/// Left click opens the panel; right click, a short menu.
 /// </summary>
 public sealed class TrayIcon : IDisposable
 {
@@ -22,12 +20,10 @@ public sealed class TrayIcon : IDisposable
     private readonly HashSet<string> _shownWarnings = [];
     private EngineStatus? _status;
     private OverallState _lastState = OverallState.Inactive;
-    private bool _reloadEnabled;
 
-    public TrayIcon(ActivityLog activity, bool reloadEnabled)
+    public TrayIcon(ActivityLog activity)
     {
         _activity = activity;
-        _reloadEnabled = reloadEnabled;
         _icons = new()
         {
             [OverallState.Inactive] = Dot(Color.FromArgb(140, 140, 140)),
@@ -43,20 +39,16 @@ public sealed class TrayIcon : IDisposable
             ContextMenuStrip = _menu,
             Visible = true,
         };
-        // Left click opens the same menu as right click.
         _icon.MouseClick += (_, e) =>
         {
-            if (e.Button == Forms.MouseButtons.Left)
-                typeof(Forms.NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(_icon, null);
+            if (e.Button == Forms.MouseButtons.Left) PanelRequested?.Invoke();
         };
+        _icon.BalloonTipClicked += (_, _) => PanelRequested?.Invoke();
     }
 
-    public event Action<bool>? ReloadToggled;
-    public event Action<string>? DacChosen;
+    public event Action? PanelRequested;
+    public event Action? SettingsRequested;
     public event Action? ExitRequested;
-
-    /// <summary>Endpoint id of the DAC in use, to tick it in the menu.</summary>
-    public Func<string?> CurrentDac { get; set; } = () => null;
 
     public void Update(EngineStatus status)
     {
@@ -76,8 +68,9 @@ public sealed class TrayIcon : IDisposable
     private void Notify(EngineStatus status)
     {
         // Each warning is shown once while it lasts; it can show again if it comes back.
-        _shownWarnings.IntersectWith(status.Warnings);
-        foreach (var warning in status.Warnings.Where(w => _shownWarnings.Add(w)))
+        var texts = status.Warnings.Select(w => w.Text).ToHashSet();
+        _shownWarnings.IntersectWith(texts);
+        foreach (var warning in texts.Where(_shownWarnings.Add))
             _icon.ShowBalloonTip(6000, "AmazonBitPerfect", warning, Forms.ToolTipIcon.Warning);
         if (status.State == OverallState.Problem && _lastState != OverallState.Problem)
             _icon.ShowBalloonTip(6000, "AmazonBitPerfect", status.Headline, Forms.ToolTipIcon.Error);
@@ -86,48 +79,22 @@ public sealed class TrayIcon : IDisposable
     private void BuildMenu()
     {
         _menu.Items.Clear();
-        var s = _status;
-        Info("AmazonBitPerfect", bold: true);
-        if (s is null)
-        {
-            Info("Iniciando…");
-        }
-        else
-        {
-            if (s.Title.Length > 0) Info($"{s.Title}{(s.Artist.Length > 0 ? " – " + s.Artist : "")}");
-            Info(s.Headline);
-            if (s.PlayingQuality.Length > 0)
-                Info($"Suena {s.PlayingQuality} ({s.Playing}) · mejor versión {s.BestQuality} ({s.Best})");
-            if (s.DacName.Length > 0)
-                Info($"DAC: {s.DacName} a {(s.DacRate > 0 ? $"{s.DacRate / 1000.0:0.#} kHz" : "?")}");
-            Info($"Verificación: {s.Integrity.Text}");
-            foreach (var warning in s.Warnings) Info("⚠ " + warning);
-        }
+        var panel = new Forms.ToolStripMenuItem("Abrir el panel");
+        panel.Font = new Font(panel.Font, FontStyle.Bold);
+        panel.Click += (_, _) => PanelRequested?.Invoke();
+        _menu.Items.Add(panel);
+        var settings = new Forms.ToolStripMenuItem("Ajustes…");
+        settings.Click += (_, _) => SettingsRequested?.Invoke();
+        _menu.Items.Add(settings);
 
         _menu.Items.Add(new Forms.ToolStripSeparator());
-        var reload = new Forms.ToolStripMenuItem("Recargar la pista si Amazon la preparó en peor calidad") { Checked = _reloadEnabled, CheckOnClick = true };
-        reload.CheckedChanged += (_, _) =>
-        {
-            _reloadEnabled = reload.Checked;
-            ReloadToggled?.Invoke(_reloadEnabled);
-        };
-        _menu.Items.Add(reload);
-
-        var dacs = new Forms.ToolStripMenuItem("DAC");
-        string? current = CurrentDac();
-        foreach (var output in AudioEndpoints.Outputs())
-        {
-            var item = new Forms.ToolStripMenuItem(output.Name) { Checked = output.Id == current };
-            item.Click += (_, _) => DacChosen?.Invoke(output.Id);
-            dacs.DropDownItems.Add(item);
-        }
-        _menu.Items.Add(dacs);
+        _menu.Items.Add(new Forms.ToolStripMenuItem(Fit(_status?.Headline ?? "Iniciando…", 120)) { Enabled = false });
 
         var recent = new Forms.ToolStripMenuItem("Actividad reciente");
         foreach (var line in _activity.Recent.Reverse()) recent.DropDownItems.Add(new Forms.ToolStripMenuItem(Fit(line, 140)) { Enabled = false });
         recent.DropDownItems.Add(new Forms.ToolStripSeparator());
         var open = new Forms.ToolStripMenuItem("Abrir el registro completo");
-        open.Click += (_, _) => OpenActivityFile();
+        open.Click += (_, _) => OpenActivityFile(_activity);
         recent.DropDownItems.Add(open);
         _menu.Items.Add(recent);
 
@@ -137,16 +104,9 @@ public sealed class TrayIcon : IDisposable
         _menu.Items.Add(exit);
     }
 
-    private void Info(string text, bool bold = false)
+    public static void OpenActivityFile(ActivityLog activity)
     {
-        var item = new Forms.ToolStripMenuItem(Fit(text, 120)) { Enabled = !bold ? false : true };
-        if (bold) item.Font = new Font(item.Font, FontStyle.Bold);
-        _menu.Items.Add(item);
-    }
-
-    private void OpenActivityFile()
-    {
-        var file = _activity.TodayFile;
+        var file = activity.TodayFile;
         if (System.IO.File.Exists(file))
             Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
     }
@@ -161,7 +121,7 @@ public sealed class TrayIcon : IDisposable
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using var fill = new SolidBrush(color);
-            using var rim = new Pen(ControlPaint.Dark(color), 2.5f);
+            using var rim = new Pen(Darker(color), 2.5f);
             g.FillEllipse(fill, 3, 3, 26, 26);
             g.DrawEllipse(rim, 3, 3, 26, 26);
         }
@@ -170,6 +130,8 @@ public sealed class TrayIcon : IDisposable
         DestroyIcon(handle);
         return icon;
     }
+
+    private static Color Darker(Color c) => Color.FromArgb(c.A, c.R * 2 / 3, c.G * 2 / 3, c.B * 2 / 3);
 
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr handle);
@@ -181,9 +143,4 @@ public sealed class TrayIcon : IDisposable
         _menu.Dispose();
         foreach (var icon in _icons.Values) icon.Dispose();
     }
-}
-
-file static class ControlPaint
-{
-    public static Color Dark(Color c) => Color.FromArgb(c.A, c.R * 2 / 3, c.G * 2 / 3, c.B * 2 / 3);
 }

@@ -18,6 +18,9 @@ public interface IPlayerControl
 {
     bool Previous();
     bool Next();
+
+    /// <summary>Mutes or unmutes Amazon's audio (its Windows audio session). Returns false if it could not.</summary>
+    bool SetMuted(bool muted);
 }
 
 public interface IClock

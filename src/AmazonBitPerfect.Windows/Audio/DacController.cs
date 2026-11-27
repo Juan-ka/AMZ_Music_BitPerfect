@@ -39,6 +39,14 @@ public sealed class DacController : IDacControl
     public (float Level, bool Muted)? WindowsVolume =>
         Device() is { } device ? AudioEndpoints.Volume(device) : null;
 
+    /// <summary>Windows' volume for the DAC to 100 % and unmuted: the only setting that leaves the samples untouched.</summary>
+    public bool SetWindowsVolumeFull()
+    {
+        if (Device() is not { } device) return false;
+        AudioEndpoints.SetVolume(device, 1.0f);
+        return true;
+    }
+
     public string? SetRate(int rate)
     {
         if (Device() is not { } device) return "el DAC no está conectado";

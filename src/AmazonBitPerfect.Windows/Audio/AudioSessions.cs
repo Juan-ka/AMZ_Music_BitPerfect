@@ -41,6 +41,48 @@ public static class AudioSessions
         return result;
     }
 
+    /// <summary>Sets the volume (0–1) of Amazon Music's sessions on the endpoint and unmutes them. Returns how many.</summary>
+    public static int SetAmazonVolume(AudioEndpoint endpoint, float level) => ForEachAmazonSession(endpoint, volume =>
+    {
+        volume.SetMasterVolume(level, IntPtr.Zero);
+        volume.SetMute(false, IntPtr.Zero);
+    });
+
+    /// <summary>Mutes or unmutes Amazon Music on every output device (its volume is left as it is). Returns how many sessions.</summary>
+    public static int SetAmazonMuted(bool muted) =>
+        AudioEndpoints.Outputs().Sum(endpoint =>
+        {
+            try { return ForEachAmazonSession(endpoint, volume => volume.SetMute(muted, IntPtr.Zero)); }
+            catch (COMException) { return 0; }   // device being reconfigured
+        });
+
+    private static int ForEachAmazonSession(AudioEndpoint endpoint, Action<ISimpleAudioVolume> action)
+    {
+        int changed = 0;
+        if (AudioEndpoints.Device(endpoint.Id) is not { } device) return 0;
+        var manager = AudioEndpoints.Activate<IAudioSessionManager2>(device);
+        try
+        {
+            manager.GetSessionEnumerator(out var sessions);
+            sessions.GetCount(out int count);
+            for (int i = 0; i < count; i++)
+            {
+                sessions.GetSession(i, out object raw);
+                try
+                {
+                    ((IAudioSessionControl2)raw).GetProcessId(out uint pid);
+                    if (!ProcessName(pid).Equals(AmazonProcess, StringComparison.OrdinalIgnoreCase)) continue;
+                    action((ISimpleAudioVolume)raw);
+                    changed++;
+                }
+                finally { Marshal.ReleaseComObject(raw); }
+            }
+            Marshal.ReleaseComObject(sessions);
+        }
+        finally { Marshal.ReleaseComObject(manager); }
+        return changed;
+    }
+
     /// <summary>Amazon Music's sessions on every output device.</summary>
     public static IReadOnlyList<AudioSession> Amazon() =>
         AudioEndpoints.Outputs().SelectMany(e => SafeOn(e)).Where(IsAmazon).ToList();

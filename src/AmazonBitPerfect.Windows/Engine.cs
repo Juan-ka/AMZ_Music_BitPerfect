@@ -30,8 +30,23 @@ public sealed record EngineStatus(
     string DacName,
     int DacRate,
     IntegrityVerdict Integrity,
-    IReadOnlyList<string> Warnings,
-    ReloadPhase Reload);
+    IReadOnlyList<EngineWarning> Warnings,
+    ReloadPhase Reload,
+    IReadOnlyList<TrackRecord> History);
+
+public enum WarningKind
+{
+    AudioEngine,
+    DacMissing,
+    AmazonElsewhere,
+    AmazonVolume,
+    OtherApps,
+    DacVolume,
+    ExclusiveMode,
+}
+
+/// <param name="Fix">Label of the button that solves it, or null if the user has to do it.</param>
+public sealed record EngineWarning(WarningKind Kind, string Text, string? Fix = null);
 
 public sealed record EngineSettings(string? DacEndpointId, OrchestratorSettings Orchestrator);
 
@@ -60,9 +75,11 @@ public sealed class Engine : IDisposable
     private int _alteredStreak;
     private int _intactStreak;
     private string _verifiedSong = "";
+    private string _streakSong = "";
     private bool _alteredRecorded;
     private bool _sessionActive;
-    private IReadOnlyList<string> _warnings = [];
+    private readonly TrackHistory _history = new();
+    private IReadOnlyList<EngineWarning> _warnings = [];
     private string _lastStatusKey = "";
     private string _routedForPid = "";
 
@@ -88,10 +105,53 @@ public sealed class Engine : IDisposable
         Report(enabled ? "Recarga automática activada" : "Recarga automática desactivada");
     });
 
+    public void SetParkEnabled(bool enabled) => _commands.Enqueue(() =>
+    {
+        _settings = _settings with { Orchestrator = _settings.Orchestrator with { ParkAtMaxWhenIdle = enabled } };
+        _orchestrator?.UpdateSettings(_settings.Orchestrator);
+        Report(enabled ? "DAC al máximo en pausa: activado" : "DAC al máximo en pausa: desactivado");
+    });
+
     public void SelectDac(string endpointId) => _commands.Enqueue(() =>
     {
         _settings = _settings with { DacEndpointId = endpointId };
         SetUpDac();
+    });
+
+    /// <summary>
+    /// Solves a warning the engine can solve by itself (volumes, Amazon's output).
+    /// The Windows Audio restart and the Windows default output are done by the UI.
+    /// </summary>
+    public void Fix(WarningKind kind) => _commands.Enqueue(() =>
+    {
+        if (_dac is null) return;
+        switch (kind)
+        {
+            case WarningKind.AmazonVolume:
+                int sessions = AudioSessions.SetAmazonVolume(_dac.Endpoint, 1.0f);
+                Report(sessions > 0 ? "Volumen de Amazon subido al 100 %" : "No encontré el audio de Amazon en el DAC para subir su volumen");
+                break;
+            case WarningKind.DacVolume:
+                Report(_dac.SetWindowsVolumeFull() ? "Volumen de Windows para el DAC subido al 100 %" : "El DAC no está conectado");
+                break;
+            case WarningKind.AmazonElsewhere:
+                _routedForPid = "";
+                if (AudioSessions.AmazonProcessId() is uint pid)
+                {
+                    int hr = AppRouting.Set(pid, _dac.Endpoint.Id);
+                    _routedForPid = $"{pid}:{_dac.Endpoint.Id}";
+                    Report(hr == 0
+                        ? $"Salida de Amazon fijada en {_dac.Endpoint.Name}. Si sigue sonando por otro sitio, elige el DAC en los ajustes de Amazon Music"
+                        : $"No se pudo fijar la salida de Amazon en el DAC (0x{hr:X8})");
+                }
+                break;
+        }
+        if (_orchestrator is { } orchestrator)   // show the result right away
+        {
+            var snapshot = orchestrator.Snapshot;
+            _warnings = CollectWarnings(snapshot);
+            Publish(snapshot);
+        }
     });
 
     /// <summary>Stops the engine and leaves the DAC at its maximum.</summary>
@@ -133,6 +193,7 @@ public sealed class Engine : IDisposable
     private void SetUp()
     {
         Report($"AmazonBitPerfect iniciado");
+        RestoreAmazonSound();
         SetUpDac();
         // Know whether Amazon is playing before acting: guessing wrong would switch
         // the DAC for nothing (to the paused song's rate, or to the maximum mid-song).
@@ -163,6 +224,7 @@ public sealed class Engine : IDisposable
             ? $"DAC: {endpoint.Name} · máximo para Amazon {_dac.MaxRate / 1000.0:0.#} kHz"
             : $"DAC: {endpoint.Name} · ahora está ocupado; compruebo sus formatos más tarde");
         _integrity = new IntegrityMonitor(endpoint.Id);
+        _orchestrator?.Stop();   // a reload in progress with the previous DAC gives the sound back
         var orchestrator = new Orchestrator(_dac, _commandsToAmazon, new SystemClock(), _settings.Orchestrator);
         orchestrator.Activity += Report;
         bool dacChangedWhileRunning = _orchestrator is not null;
@@ -219,18 +281,40 @@ public sealed class Engine : IDisposable
 
     private bool IsAmazonPlaying() => _media.IsPlaying ?? _sessionActive;
 
+    /// <summary>If the app closed while Amazon was muted for a reload, give Amazon its sound back.</summary>
+    private void RestoreAmazonSound()
+    {
+        if (_commandsToAmazon.RestoreIfInterrupted())
+            Report("Amazon seguía silenciado por una recarga que se interrumpió: le he devuelto el sonido");
+    }
+
     private void EverySecond()
     {
+        RestoreAmazonSound();
         if (_dac is null || _orchestrator is null) return;
         var snapshot = _orchestrator.Snapshot;
         if (_integrity is not null)
         {
             int expectedBits = snapshot.Playing.IsKnown ? snapshot.Playing.Bits : 0;
             _verdict = IntegrityCheck.Evaluate(_integrity.Take(), expectedBits);
-            _alteredStreak = _verdict.State == IntegrityState.Altered ? _alteredStreak + 1 : 0;
-            _intactStreak = _verdict.State == IntegrityState.Intact ? _intactStreak + 1 : 0;
-            RecordVerification(snapshot);
+            // The streaks belong to one song: a new song (or the end of a reload) starts
+            // them again and its first window is not counted, since it can hold the tail
+            // of what played before. Otherwise a streak carried over from the previous
+            // song skipped the second window and its check was never logged.
+            var song = snapshot.Reload == ReloadPhase.None ? $"{snapshot.Asin} ({snapshot.PlayingQuality})" : "";
+            if (song.Length == 0 || song != _streakSong)
+            {
+                _alteredStreak = _intactStreak = 0;
+            }
+            else
+            {
+                _alteredStreak = _verdict.State == IntegrityState.Altered ? _alteredStreak + 1 : 0;
+                _intactStreak = _verdict.State == IntegrityState.Intact ? _intactStreak + 1 : 0;
+            }
+            _streakSong = song;
         }
+        _history.Update(snapshot, _media.Title, _media.Artist, DateTime.Now);
+        RecordVerification(snapshot);
         _warnings = CollectWarnings(snapshot);
         EnsureAmazonRouting();
         Publish(snapshot);
@@ -244,8 +328,12 @@ public sealed class Engine : IDisposable
     private void RecordVerification(OrchestratorSnapshot s)
     {
         if (!s.AmazonPlaying || s.Reload != ReloadPhase.None || s.Asin.Length == 0) return;
+        if (_intactStreak >= 2) _history.Verify(s.Asin, TrackVerification.BitPerfect);
+        else if (_alteredStreak >= 2) _history.Verify(s.Asin, TrackVerification.Altered);
+        else if (_verdict.State == IntegrityState.NotVerifiable) _history.Verify(s.Asin, TrackVerification.NotVerifiable);
+
         var song = $"{s.Asin} ({s.PlayingQuality})";
-        if (_intactStreak == 2 && (song != _verifiedSong || _alteredRecorded))
+        if (_intactStreak >= 2 && (song != _verifiedSong || _alteredRecorded))
         {
             Report($"{song} verificada: {_verdict.Text}");
             _verifiedSong = song;
@@ -258,35 +346,44 @@ public sealed class Engine : IDisposable
         }
     }
 
-    private IReadOnlyList<string> CollectWarnings(OrchestratorSnapshot snapshot)
+    private IReadOnlyList<EngineWarning> CollectWarnings(OrchestratorSnapshot snapshot)
     {
-        var warnings = new List<string>();
+        var warnings = new List<EngineWarning>();
         if (_dac is null) return warnings;
         if (_integrity?.Failure is { } failure)
         {
-            warnings.Add(failure);
+            warnings.Add(new(WarningKind.AudioEngine, failure,
+                failure.StartsWith("El audio de Windows", StringComparison.Ordinal) ? "Reiniciar el audio de Windows" : null));
             return warnings;
         }
         if (!_dac.IsPresent)
         {
-            warnings.Add($"{_dac.Endpoint.Name} no está conectado");
+            warnings.Add(new(WarningKind.DacMissing, $"{_dac.Endpoint.Name} no está conectado"));
             return warnings;
         }
         var amazon = AudioSessions.Amazon();
         _sessionActive = amazon.Any(s => s.Active && s.EndpointId == _dac.Endpoint.Id);
-        if (amazon.FirstOrDefault(s => s.Active && s.EndpointId != _dac.Endpoint.Id) is { } elsewhere)
-            warnings.Add("Amazon está sonando por otro dispositivo, no por el DAC");
-        if (amazon.FirstOrDefault(s => s.EndpointId == _dac.Endpoint.Id && (s.Volume < 0.999f || s.Muted)) is { } quiet)
-            warnings.Add($"El volumen de Amazon está al {quiet.Volume * 100:0} %: súbelo al máximo y usa el volumen del DAC");
+        if (amazon.Any(s => s.Active && s.EndpointId != _dac.Endpoint.Id))
+            warnings.Add(new(WarningKind.AmazonElsewhere, "Amazon está sonando por otro dispositivo, no por el DAC", "Llevar Amazon al DAC"));
+        bool mutedForReload = snapshot.Reload != ReloadPhase.None || _commandsToAmazon.MutedByUs;
+        if (!mutedForReload && amazon.FirstOrDefault(s => s.EndpointId == _dac.Endpoint.Id && (s.Volume < 0.999f || s.Muted)) is { } quiet)
+            warnings.Add(new(WarningKind.AmazonVolume,
+                $"El volumen de Amazon está al {(quiet.Muted ? 0 : quiet.Volume * 100):0} %: debe estar al 100 % (el volumen se ajusta en el DAC)", "Subir al 100 %"));
         var others = AudioSessions.On(_dac.Endpoint)
             .Where(s => s.Active && !AudioSessions.IsAmazon(s) && s.ProcessId != Environment.ProcessId)
             .Select(s => s.ProcessName).Distinct().ToList();
         if (others.Count > 0)
-            warnings.Add($"También suena por el DAC: {string.Join(", ", others)}");
+        {
+            // Windows' own sounds and most apps follow the Windows default output.
+            bool defaultIsDac = string.Equals(AudioEndpoints.WindowsDefault()?.Id, _dac.Endpoint.Id, StringComparison.OrdinalIgnoreCase);
+            warnings.Add(new(WarningKind.OtherApps, $"También suena por el DAC: {string.Join(", ", others)}",
+                defaultIsDac ? "Elegir otra salida para Windows" : null));
+        }
         if (_dac.WindowsVolume is { } volume && (volume.Level < 0.999f || volume.Muted))
-            warnings.Add($"El volumen de Windows para el DAC está al {volume.Level * 100:0} %: debe estar al 100 %");
+            warnings.Add(new(WarningKind.DacVolume,
+                $"El volumen de Windows para el DAC está al {(volume.Muted ? 0 : volume.Level * 100):0} %: debe estar al 100 %", "Subir al 100 %"));
         if (snapshot.ExclusiveMode)
-            warnings.Add("El modo exclusivo de Amazon está activado: desactívalo, no aporta nada con esta app");
+            warnings.Add(new(WarningKind.ExclusiveMode, "El modo exclusivo de Amazon está activado: desactívalo en los ajustes de Amazon Music (no aporta nada con esta app)"));
         return warnings;
     }
 
@@ -315,9 +412,9 @@ public sealed class Engine : IDisposable
 
         var status = new EngineStatus(state, headline, _media.Title, _media.Artist,
             s.PlayingQuality, s.Playing, s.BestQuality, s.Best,
-            _dac?.Endpoint.Name ?? "", dacRate, _verdict, _warnings, s.Reload);
+            _dac?.Endpoint.Name ?? "", dacRate, _verdict, _warnings, s.Reload, _history.Items);
 
-        var key = $"{state}|{headline}|{status.Title}|{status.Artist}|{s.PlayingQuality}|{s.BestQuality}|{dacRate}|{_verdict.Text}|{string.Join(";", _warnings)}|{s.Reload}";
+        var key = $"{state}|{headline}|{status.Title}|{status.Artist}|{s.PlayingQuality}|{s.BestQuality}|{dacRate}|{_verdict.Text}|{string.Join(";", _warnings)}|{s.Reload}|{_history.Version}";
         if (key == _lastStatusKey) return;
         _lastStatusKey = key;
         StatusChanged?.Invoke(status);
@@ -325,6 +422,7 @@ public sealed class Engine : IDisposable
 
     private void ShutDown()
     {
+        _orchestrator?.Stop();   // never leave Amazon muted
         _integrity?.Dispose();
         _media.Dispose();
         if (_dac is { IsPresent: true } dac && dac.CurrentRate != dac.MaxRate)
