@@ -1,0 +1,37 @@
+using System.IO;
+using System.Text.Json;
+
+namespace AmazonBitPerfect.App;
+
+/// <summary>User settings, stored in %APPDATA%\AmazonBitPerfect\ajustes.json.</summary>
+public sealed class AppSettings
+{
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public string? DacEndpointId { get; set; }
+    public bool ReloadEnabled { get; set; } = true;
+    public bool ParkAtMaxWhenIdle { get; set; } = true;
+
+    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AmazonBitPerfect");
+    private static string FilePath => Path.Combine(Folder, "ajustes.json");
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            return File.Exists(FilePath)
+                ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings()
+                : new AppSettings();
+        }
+        catch (Exception)
+        {
+            return new AppSettings();   // a damaged file must not stop the app
+        }
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Folder);
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+    }
+}
