@@ -486,4 +486,101 @@ public class OrchestratorTests
         Assert.True(o.Snapshot.ExclusiveMode);
         Assert.Contains(_activity, a => a.Contains("exclusivo"));
     }
+
+    // ---- DAC in use by another app ------------------------------------------
+
+    [Fact]
+    public void WhileEasyEqualizerjkUsesTheDacItsRateIsLeftAlone()
+    {
+        var dac = new FakeDac(192000);
+        var o = Create(dac);
+        o.SetDacBusy("EasyEqualizerjk");          // another app uses the DAC
+        o.Handle(Track("A", "1"));
+        o.Handle(Attributes("UHD96", "UHD96"));
+        Assert.Empty(dac.Changes);
+        Assert.Contains(_activity, a => a.Contains("EasyEqualizerjk está usando el DAC"));
+
+        o.SetDacBusy(null);                       // free again: the song's rate at once
+        Assert.Equal([96000], dac.Changes);
+    }
+
+    [Fact]
+    public void WhileEasyEqualizerjkUsesTheDacNoReloadStarts()
+    {
+        var dac = new FakeDac(44100);
+        var o = Create(dac);
+        o.SetDacBusy("EasyEqualizerjk");
+        o.Handle(Track("Z", "1"));
+        o.Handle(Attributes("HD44", "HD44"));
+        o.Handle(Track("A", "2"));
+        o.Handle(Attributes("HD44", "UHD96"));    // prepared worse than its best version
+        Assert.Empty(_player.Commands);           // Amazon not muted, no Previous
+        Assert.Empty(dac.Changes);
+
+        o.SetDacBusy(null);                       // free again: now the reload
+        Assert.Equal(["mute"], _player.Commands);
+        Assert.Equal([192000], dac.Changes);
+    }
+
+    [Fact]
+    public void AReloadInProgressStopsAndGivesTheSoundBackWhenEasyEqualizerjkTakesTheDac()
+    {
+        var dac = new FakeDac(44100);
+        var o = StartWithWorseSong(dac);
+        Assert.Equal(ReloadPhase.RaisingDac, o.Snapshot.Reload);
+        o.SetDacBusy("EasyEqualizerjk");
+        Assert.Equal(ReloadPhase.None, o.Snapshot.Reload);
+        Assert.Equal(["mute", "unmute"], _player.Commands);
+        Wait(o, 10);
+        Assert.Equal([192000], dac.Changes);      // nothing else while it is in use
+    }
+
+    [Fact]
+    public void PausedWhileEasyEqualizerjkUsesTheDacParksOnlyOnceItIsFree()
+    {
+        var dac = new FakeDac(192000);
+        var o = Create(dac);
+        o.Handle(Track("A", "1"));
+        o.Handle(Attributes("HD44", "HD44"));
+        o.SetPlaying(false);
+        o.SetDacBusy("EasyEqualizerjk");
+        Wait(o, 10);
+        Assert.Equal([44100], dac.Changes);       // not parked while in use
+        Assert.False(o.Snapshot.ParkedAtMax);
+
+        o.SetDacBusy(null);
+        Wait(o, 0.1);
+        Assert.Equal([44100, 192000], dac.Changes);
+    }
+
+    [Fact]
+    public void StartedWhileEasyEqualizerjkUsesTheDacWaitsForIt()
+    {
+        var dac = new FakeDac(44100);
+        var o = new Orchestrator(dac, _player, _clock);
+        o.Prime(Track("A", "1"));
+        o.Prime(Attributes("UHD48", "UHD48"));
+        o.SetPlaying(false);
+        o.SetDacBusy("EasyEqualizerjk");
+        o.Start();
+        Assert.Empty(dac.Changes);
+        Wait(o, 6);
+        Assert.Empty(dac.Changes);
+
+        o.SetDacBusy(null);
+        Wait(o, 0.1);
+        Assert.Equal([192000], dac.Changes);      // paused long enough: parked at once
+    }
+
+    [Fact]
+    public void WithoutEasyEqualizerjkNothingChanges()
+    {
+        var dac = new FakeDac(192000);
+        var o = Create(dac);
+        o.SetDacBusy(null);                       // what the engine says every 100 ms without it
+        o.Handle(Track("A", "1"));
+        o.Handle(Attributes("UHD96", "UHD96"));
+        Assert.Equal([96000], dac.Changes);
+        Assert.DoesNotContain(_activity, a => a.Contains("EasyEqualizerjk") || a.Contains("libre"));
+    }
 }

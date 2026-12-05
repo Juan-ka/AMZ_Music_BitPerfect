@@ -16,6 +16,11 @@ public enum OverallState
     Attention,
     /// <summary>Playing and the samples reaching the DAC are altered.</summary>
     Problem,
+    /// <summary>
+    /// Playing through an equalizer on the DAC on purpose, with
+    /// no resampling: not bit-perfect, but nothing wrong.
+    /// </summary>
+    Equalized,
 }
 
 public sealed record EngineStatus(
@@ -74,6 +79,12 @@ public sealed class Engine : IDisposable
     private IntegrityVerdict _verdict = new(IntegrityState.Silent, "sin audio");
     private int _alteredStreak;
     private int _intactStreak;
+    private int _equalizedStreak;
+    private ExternalEqualizer? _equalizer;
+    private readonly EqualizerPresence _equalizerPresence = new();
+    private string? _dacInUseBy;
+    private readonly PublishedStateFile _published = new();
+    private readonly DateTime _processStart = Process.GetCurrentProcess().StartTime.ToUniversalTime();
     private string _verifiedSong = "";
     private string _streakSong = "";
     private bool _alteredRecorded;
@@ -82,11 +93,18 @@ public sealed class Engine : IDisposable
     private IReadOnlyList<EngineWarning> _warnings = [];
     private string _lastStatusKey = "";
     private string _routedForPid = "";
+    private readonly PlayRequests _requests = new();
 
     public Engine(EngineSettings settings) => _settings = settings;
 
     public event Action<EngineStatus>? StatusChanged;
     public event Action<string>? Activity;
+
+    /// <summary>
+    /// The engine moved to another DAC because a compatible equalizer asked (the
+    /// endpoint id, for the settings).
+    /// </summary>
+    public event Action<string>? DacChosenByRequest;
 
     /// <summary>The DAC in use (endpoint id), once the engine has started.</summary>
     public string? DacEndpointId => _dac?.Endpoint.Id;
@@ -207,6 +225,7 @@ public sealed class Engine : IDisposable
             ? $"Log de Amazon encontrado; estado reconstruido con {existing.Count} eventos"
             : "Amazon Music no está abierto; espero a que se abra");
         _orchestrator!.SetPlaying(IsAmazonPlaying());
+        UpdateDacInUse();
         _orchestrator.Start();
     }
 
@@ -220,6 +239,9 @@ public sealed class Engine : IDisposable
             return;
         }
         _dac = new DacController(endpoint);
+        _equalizer = null;
+        _equalizerPresence.Reset();
+        _dacInUseBy = null;
         Report(_dac.LayoutsKnown
             ? $"DAC: {endpoint.Name} · máximo para Amazon {_dac.MaxRate / 1000.0:0.#} kHz"
             : $"DAC: {endpoint.Name} · ahora está ocupado; compruebo sus formatos más tarde");
@@ -234,6 +256,7 @@ public sealed class Engine : IDisposable
             // Rebuild the state from the log and act on the song playing now.
             foreach (var e in _log.ReadExisting()) orchestrator.Prime(e);
             orchestrator.SetPlaying(IsAmazonPlaying());
+            UpdateDacInUse();
             orchestrator.Start();
         }
         _routedForPid = "";
@@ -250,6 +273,32 @@ public sealed class Engine : IDisposable
         if (AudioSessions.Amazon().FirstOrDefault(s => s.Active) is { } playing && outputs.FirstOrDefault(o => o.Id == playing.EndpointId) is { } current)
             return current;
         return AudioEndpoints.WindowsDefault();
+    }
+
+    /// <summary>
+    /// A request to use another output as the DAC, as if it had been chosen in the
+    /// settings (Amazon is routed to it too).
+    /// </summary>
+    private void HandleEasyEqualizerjkRequest()
+    {
+        if (_requests.Take(EasyEqualizerjkReader.ReadRequest(), DateTime.UtcNow) is not { } request) return;
+        var output = AudioEndpoints.Outputs().FirstOrDefault(o => string.Equals(o.Id, request.EndpointId, StringComparison.OrdinalIgnoreCase));
+        if (output is null)
+        {
+            Report($"EasyEqualizerjk pide llevar la música a {(request.Name.Length > 0 ? request.Name : "otra salida")}, pero no está conectada");
+            return;
+        }
+        if (_dac is not null && string.Equals(_dac.Endpoint.Id, output.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            Report($"EasyEqualizerjk pide llevar la música a {output.Name}, que ya es el DAC");
+            _routedForPid = "";
+            EnsureAmazonRouting();
+            return;
+        }
+        Report($"EasyEqualizerjk pide llevar la música a {output.Name}");
+        _settings = _settings with { DacEndpointId = output.Id };
+        SetUpDac();
+        DacChosenByRequest?.Invoke(output.Id);
     }
 
     /// <summary>Amazon forgets its output on restart: route it to the DAC at the Windows level.</summary>
@@ -274,12 +323,23 @@ public sealed class Engine : IDisposable
     private void Step()
     {
         if (_orchestrator is null) return;
+        UpdateDacInUse();
         foreach (var e in _log.ReadNew()) _orchestrator.Handle(e);
         _orchestrator.SetPlaying(IsAmazonPlaying());
         _orchestrator.Tick();
     }
 
     private bool IsAmazonPlaying() => _media.IsPlaying ?? _sessionActive;
+
+    /// <summary>
+    /// Whether a compatible equalizer is using the DAC: meanwhile the orchestrator leaves
+    /// the DAC's rate alone. Checked every 100 ms (it only looks for a named mutex).
+    /// </summary>
+    private void UpdateDacInUse()
+    {
+        _dacInUseBy = _dac is not null && EasyEqualizerjkReader.DacInUse(_dac.Endpoint.Id) ? EasyEqualizerjkState.Name : null;
+        _orchestrator?.SetDacBusy(_dacInUseBy);
+    }
 
     /// <summary>If the app closed while Amazon was muted for a reload, give Amazon its sound back.</summary>
     private void RestoreAmazonSound()
@@ -291,12 +351,17 @@ public sealed class Engine : IDisposable
     private void EverySecond()
     {
         RestoreAmazonSound();
+        HandleEasyEqualizerjkRequest();
         if (_dac is null || _orchestrator is null) return;
         var snapshot = _orchestrator.Snapshot;
         if (_integrity is not null)
         {
             int expectedBits = snapshot.Playing.IsKnown ? snapshot.Playing.Bits : 0;
-            _verdict = IntegrityCheck.Evaluate(_integrity.Take(), expectedBits);
+            var stats = _integrity.Take();
+            UpdateEqualizer(stats);
+            _verdict = IntegrityCheck.Evaluate(stats, expectedBits, _equalizer, snapshot.Playing.IsKnown ? snapshot.Playing.Rate : 0);
+            if (_verdict.State == IntegrityState.NotVerifiable && _dacInUseBy is not null)
+                _verdict = _verdict with { Text = $"no verificable ({_dacInUseBy} está usando el DAC)" };
             // The streaks belong to one song: a new song (or the end of a reload) starts
             // them again and its first window is not counted, since it can hold the tail
             // of what played before. Otherwise a streak carried over from the previous
@@ -304,12 +369,13 @@ public sealed class Engine : IDisposable
             var song = snapshot.Reload == ReloadPhase.None ? $"{snapshot.Asin} ({snapshot.PlayingQuality})" : "";
             if (song.Length == 0 || song != _streakSong)
             {
-                _alteredStreak = _intactStreak = 0;
+                _alteredStreak = _intactStreak = _equalizedStreak = 0;
             }
             else
             {
                 _alteredStreak = _verdict.State == IntegrityState.Altered ? _alteredStreak + 1 : 0;
                 _intactStreak = _verdict.State == IntegrityState.Intact ? _intactStreak + 1 : 0;
+                _equalizedStreak = _verdict.State == IntegrityState.Equalized ? _equalizedStreak + 1 : 0;
             }
             _streakSong = song;
         }
@@ -318,6 +384,7 @@ public sealed class Engine : IDisposable
         _warnings = CollectWarnings(snapshot);
         EnsureAmazonRouting();
         Publish(snapshot);
+        _published.Flush();
     }
 
     /// <summary>
@@ -329,11 +396,12 @@ public sealed class Engine : IDisposable
     {
         if (!s.AmazonPlaying || s.Reload != ReloadPhase.None || s.Asin.Length == 0) return;
         if (_intactStreak >= 2) _history.Verify(s.Asin, TrackVerification.BitPerfect);
+        else if (_equalizedStreak >= 2) _history.Verify(s.Asin, TrackVerification.Equalized);
         else if (_alteredStreak >= 2) _history.Verify(s.Asin, TrackVerification.Altered);
         else if (_verdict.State == IntegrityState.NotVerifiable) _history.Verify(s.Asin, TrackVerification.NotVerifiable);
 
         var song = $"{s.Asin} ({s.PlayingQuality})";
-        if (_intactStreak >= 2 && (song != _verifiedSong || _alteredRecorded))
+        if ((_intactStreak >= 2 || _equalizedStreak >= 2) && (song != _verifiedSong || _alteredRecorded))
         {
             Report($"{song} verificada: {_verdict.Text}");
             _verifiedSong = song;
@@ -344,6 +412,22 @@ public sealed class Engine : IDisposable
             Report($"{song}: {_verdict.Text}");
             _alteredRecorded = true;
         }
+    }
+
+    /// <summary>
+    /// Whether a compatible equalizer processes the DAC now (it only reads a file).
+    /// Written to the activity log when it starts and when it stops for a few seconds
+    /// with audio reaching the DAC (<see cref="EqualizerPresence"/>).
+    /// </summary>
+    private void UpdateEqualizer(IntegrityStats stats)
+    {
+        if (_dac is null) return;
+        _equalizer = EasyEqualizerjkReader.Read(_dac.Endpoint.Id, stats.MixRate);
+        var (change, which) = _equalizerPresence.Update(_equalizer, stats.NonZero);
+        if (change == EqualizerChange.Started)
+            Report($"{which!.Name} ecualiza el DAC ({which.Filters} filtros): la verificación comprueba que no haya remuestreo");
+        else if (change == EqualizerChange.Stopped)
+            Report($"{which!.Name} ya no ecualiza el DAC");
     }
 
     private IReadOnlyList<EngineWarning> CollectWarnings(OrchestratorSnapshot snapshot)
@@ -399,12 +483,23 @@ public sealed class Engine : IDisposable
         if (_integrity?.Failure is { } failure) { state = OverallState.Problem; headline = failure; }
         else if (!present) { state = OverallState.Inactive; headline = "DAC desconectado"; }
         else if (!running) { state = OverallState.Inactive; headline = "Amazon Music cerrado"; }
+        else if (_dacInUseBy is not null)
+        {
+            // Another app is using the DAC: its rate stays as it is until it is free.
+            state = s.AmazonPlaying ? OverallState.Attention : OverallState.Inactive;
+            headline = s.AmazonPlaying ? $"{_dacInUseBy} está usando el DAC: no cambio su frecuencia hasta que termine" : $"{_dacInUseBy} está usando el DAC";
+        }
         else if (!s.AmazonPlaying) { state = OverallState.Inactive; headline = s.ParkedAtMax ? $"En pausa · DAC a {Khz(dacRate)}" : "En pausa"; }
         else if (s.Reload != ReloadPhase.None) { state = OverallState.Attention; headline = "Recargando la pista para la mejor calidad"; }
         else if (_verdict.State == IntegrityState.Intact)
         {
             state = _warnings.Count > 0 ? OverallState.Attention : OverallState.Ok;
             headline = $"{s.Playing} · bit-perfect";
+        }
+        else if (_verdict.State == IntegrityState.Equalized)
+        {
+            state = _warnings.Count > 0 ? OverallState.Attention : OverallState.Equalized;
+            headline = $"{s.Playing} · con EQ ({_equalizer?.Name ?? EasyEqualizerjkState.Name})";
         }
         else if (_verdict.State == IntegrityState.NotVerifiable) { state = OverallState.Attention; headline = $"{Khz(dacRate)} · no verificable (modo exclusivo)"; }
         else if (_verdict.State == IntegrityState.Altered && _alteredStreak >= 2) { state = OverallState.Problem; headline = $"Audio alterado · {_verdict.Text}"; }
@@ -418,6 +513,24 @@ public sealed class Engine : IDisposable
         if (key == _lastStatusKey) return;
         _lastStatusKey = key;
         StatusChanged?.Invoke(status);
+        PublishForOtherApps(status, s);
+    }
+
+    /// <summary>Tells other apps what plays and at what resolution: <see cref="PublishedState"/>.</summary>
+    private void PublishForOtherApps(EngineStatus status, OrchestratorSnapshot s)
+    {
+        string state = status.State switch
+        {
+            OverallState.Ok => "ok",
+            OverallState.Equalized => "equalized",
+            OverallState.Attention => "attention",
+            OverallState.Problem => "problem",
+            _ => "inactive",
+        };
+        _published.Write(new PublishedState(Environment.ProcessId, _processStart, DateTime.UtcNow, state, status.Headline,
+            _dac?.Endpoint.Id ?? "", status.DacName, status.DacRate, s.AmazonPlaying,
+            s.PlayingQuality, s.Playing, s.BestQuality, s.Best, _verdict.State, _verdict.Text,
+            s.Reload != ReloadPhase.None, _dacInUseBy));
     }
 
     private void ShutDown()
@@ -425,10 +538,13 @@ public sealed class Engine : IDisposable
         _orchestrator?.Stop();   // never leave Amazon muted
         _integrity?.Dispose();
         _media.Dispose();
-        if (_dac is { IsPresent: true } dac && dac.CurrentRate != dac.MaxRate)
+        _published.Remove();
+        if (_dac is { IsPresent: true } dac && dac.CurrentRate != dac.MaxRate && EasyEqualizerjkReader.DacInUse(dac.Endpoint.Id))
+            Report($"Al salir no toco el DAC: {EasyEqualizerjkState.Name} lo está usando");
+        else if (_dac is { IsPresent: true } && _dac.CurrentRate != _dac.MaxRate)
         {
-            var error = dac.SetRate(dac.MaxRate);
-            Report(error is null ? $"Al salir dejo el DAC al máximo ({Khz(dac.MaxRate)})" : $"Al salir no pude dejar el DAC al máximo ({error})");
+            var error = _dac.SetRate(_dac.MaxRate);
+            Report(error is null ? $"Al salir dejo el DAC al máximo ({Khz(_dac.MaxRate)})" : $"Al salir no pude dejar el DAC al máximo ({error})");
         }
         Report("AMZ_Music_BitPerfect detenido");
     }

@@ -9,6 +9,8 @@ public enum TrackVerification
     Altered,
     /// <summary>Could not be checked (an app had the DAC in exclusive mode).</summary>
     NotVerifiable,
+    /// <summary>Played with an equalizer on the DAC and no resampling.</summary>
+    Equalized,
 }
 
 /// <summary>One song as it played: what Amazon sent, the best version, and the check.</summary>
@@ -87,7 +89,7 @@ public sealed class TrackHistory
         if (_items.Count == 0 || !_items[0].Asin.Equals(asin, StringComparison.OrdinalIgnoreCase)) return;
         var current = _items[0];
         if (current.Verification == TrackVerification.Altered || current.Verification == verification) return;
-        if (verification == TrackVerification.NotVerifiable && current.Verification == TrackVerification.BitPerfect) return;
+        if (verification == TrackVerification.NotVerifiable && current.Verification is TrackVerification.BitPerfect or TrackVerification.Equalized) return;
         _items[0] = current with { Verification = verification };
         Version++;
     }

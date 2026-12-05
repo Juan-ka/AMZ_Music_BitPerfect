@@ -25,7 +25,8 @@ El modo exclusivo de Amazon no lo resuelve: Amazon lo abandona al primer cambio 
 - **Frecuencia por canción.** Pone el DAC a la frecuencia de lo que suena, de 44,1 a 192 kHz, en el modo compartido normal de Windows. No instala drivers.
 - **Mejor versión.** Si Amazon preparó una canción peor de lo que existe, la recarga en silencio con el DAC al máximo. Pasa al elegir música mientras suena otra a menor frecuencia. Hay 1–2 s de silencio y después la canción empieza en su mejor versión.
 - **Pausa.** Deja el DAC a su máximo, para que lo siguiente que elijas se prepare directamente en la mejor calidad.
-- **Verificación.** Mira lo que llega al DAC y comprueba que cada muestra cae exactamente en la rejilla de 16 o 24 bit. El icono es verde si se comprueba el bit-perfect, ámbar si no se puede comprobar y rojo si el audio llega alterado.
+- **Verificación.** Mira lo que llega al DAC y comprueba que cada muestra cae exactamente en la rejilla de 16 o 24 bit. El icono es verde si se comprueba el bit-perfect, ámbar si no se puede comprobar y rojo si el audio llega alterado. Si un ecualizador compatible procesa el DAC, el icono es azul: el audio cambia a propósito y la app comprueba que no haya remuestreo.
+- Compatible con EasyEqualizerjk.
 - **Avisos con botón para resolverlos:**
   - volumen de Amazon o de Windows por debajo del 100 %;
   - Amazon sonando por otra salida;
@@ -121,7 +122,8 @@ Amazon's exclusive mode doesn't help: Amazon drops it at the first rate change.
 - **Per-track rate.** Sets the DAC to the rate of what plays (44.1 to 192 kHz) in Windows' normal shared mode, with no drivers.
 - **Best version.** When Amazon prepared a track below its best version, it reloads it silently with the DAC at its maximum. You get 1–2 s of silence, then the track starts in its best version.
 - **Pause.** Keeps the DAC at its maximum while paused.
-- **Verification.** Captures what reaches the DAC and checks every sample sits exactly on the 16 or 24-bit grid: green means bit-perfect, amber means it can't be checked, red means altered.
+- **Verification.** Captures what reaches the DAC and checks every sample sits exactly on the 16 or 24-bit grid: green means bit-perfect, amber means it can't be checked, red means altered. Blue means a compatible equalizer processes the DAC: the audio changes on purpose and the app checks there is no resampling.
+- Compatible with EasyEqualizerjk.
 - **Warnings with fixes.** Covers volume below 100 %, Amazon on another output, other apps on the DAC and exclusive mode.
 
 **Requirements:**

@@ -13,6 +13,7 @@ public static class StatusText
         OverallState.Ok => "SystemFillColorSuccessBrush",
         OverallState.Attention => "SystemFillColorCautionBrush",
         OverallState.Problem => "SystemFillColorCriticalBrush",
+        OverallState.Equalized => "SystemFillColorAttentionBrush",
         _ => "SystemFillColorNeutralBrush",
     });
 
@@ -30,6 +31,7 @@ public static class StatusText
         TrackVerification.BitPerfect => "✓",
         TrackVerification.Altered => "✗",
         TrackVerification.NotVerifiable => "?",
+        TrackVerification.Equalized => "≈",
         _ => "·",
     };
 
@@ -38,6 +40,7 @@ public static class StatusText
         TrackVerification.BitPerfect => "SystemFillColorSuccessBrush",
         TrackVerification.Altered => "SystemFillColorCriticalBrush",
         TrackVerification.NotVerifiable => "SystemFillColorCautionBrush",
+        TrackVerification.Equalized => "SystemFillColorAttentionBrush",
         _ => "TextFillColorTertiaryBrush",
     });
 
@@ -46,6 +49,7 @@ public static class StatusText
         TrackVerification.BitPerfect => "llegó al DAC bit-perfect",
         TrackVerification.Altered => "llegó al DAC alterada",
         TrackVerification.NotVerifiable => "no se pudo verificar",
+        TrackVerification.Equalized => "llegó al DAC con EQ, sin remuestreo",
         _ => "sin verificar (sonó poco tiempo)",
     };
 }

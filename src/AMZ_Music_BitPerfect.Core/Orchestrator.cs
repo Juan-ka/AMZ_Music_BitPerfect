@@ -87,6 +87,7 @@ public sealed class Orchestrator
     private bool _exclusiveMode;
     private bool _exclusiveOutput;
     private AudioFormat _capability;
+    private string? _dacBusyBy;
 
     // Reload.
     private ReloadPhase _phase = ReloadPhase.None;
@@ -221,6 +222,27 @@ public sealed class Orchestrator
         }
     }
 
+    /// <summary>
+    /// Another app is using the DAC (a compatible equalizer), or null when it is free.
+    /// Meanwhile the DAC's format is not
+    /// changed and no reload starts: changing it would break the other app's audio. When
+    /// the DAC is free again it goes where it should (the song's rate, or the maximum after
+    /// a while in pause).
+    /// </summary>
+    public void SetDacBusy(string? by)
+    {
+        if (by == _dacBusyBy) return;
+        _dacBusyBy = by;
+        if (by is not null)
+        {
+            if (_phase != ReloadPhase.None) EndReload($"{by} está usando el DAC: cancelo la recarga");
+            Report($"{by} está usando el DAC: no cambio su frecuencia hasta que termine");
+            return;
+        }
+        Report("El DAC vuelve a estar libre");
+        if (_amazonPlaying) Evaluate();
+    }
+
     /// <summary>Call regularly (every 100–200 ms): runs timeouts and the idle rule.</summary>
     public void Tick()
     {
@@ -258,13 +280,14 @@ public sealed class Orchestrator
                 break;
         }
 
-        if (!_amazonPlaying && _phase == ReloadPhase.None && _settings.ParkAtMaxWhenIdle && !_parkedAtMax
+        if (!_amazonPlaying && _phase == ReloadPhase.None && _settings.ParkAtMaxWhenIdle && !_parkedAtMax && _dacBusyBy is null
             && _notPlayingSince is { } since && now - since >= _settings.IdleDelay)
             Park("Amazon en pausa: DAC al máximo para que la próxima música se prepare en la mejor calidad");
     }
 
     private void Park(string why)
     {
+        if (_dacBusyBy is not null) return;   // parks once the DAC is free
         _parkedAtMax = true;
         SwitchTo(_dac.MaxRate, why);
     }
@@ -304,7 +327,7 @@ public sealed class Orchestrator
 
     private void Evaluate()
     {
-        if (_phase != ReloadPhase.None || _attributes is not { } a) return;
+        if (_dacBusyBy is not null || _phase != ReloadPhase.None || _attributes is not { } a) return;
         // Parked at the maximum during a pause: Amazon logs its attributes again
         // when it reopens the output, but the DAC must stay up until playback resumes.
         if (_parkedAtMax && !_amazonPlaying) return;
@@ -492,7 +515,7 @@ public sealed class Orchestrator
 
     private void SwitchTo(int rate, string why)
     {
-        if (rate <= 0) return;
+        if (rate <= 0 || _dacBusyBy is not null) return;
         _parkedAtMax = _parkedAtMax && rate == _dac.MaxRate;
         int current = _dac.CurrentRate;
         if (current == rate) return;

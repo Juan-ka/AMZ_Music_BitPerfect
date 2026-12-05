@@ -17,6 +17,11 @@ public enum IntegrityState
     Altered,
     /// <summary>The mix cannot be captured (an app has the DAC in exclusive mode).</summary>
     NotVerifiable,
+    /// <summary>
+    /// Changed on purpose by an equalizer on the DAC, with no
+    /// resampling: the song plays at the DAC's rate.
+    /// </summary>
+    Equalized,
 }
 
 public sealed record IntegrityVerdict(IntegrityState State, string Text);
@@ -48,4 +53,42 @@ public static class IntegrityCheck
         }
         return new(IntegrityState.Altered, $"alterado: {100.0 * (stats.NonZero - stats.On24Grid) / stats.NonZero:0.#} % de las muestras cambiadas (remuestreo o efectos)");
     }
+
+    /// <summary>
+    /// Same check with an equalizer that may be processing the DAC on purpose.
+    /// Untouched samples are still "intact". If they changed while the equalizer
+    /// applies filters, the loopback can no longer tell resampling from equalization:
+    /// <list type="number">
+    /// <item>the song's rate (from Amazon's log) must be the DAC's mix rate;</item>
+    /// <item>if the equalizer says what reached it before it touched it, that is
+    /// checked like the loopback: intact up to the equalizer, or altered before it
+    /// (Amazon's volume, resampling, another effect).</item>
+    /// </list>
+    /// Without an equalizer it is exactly <see cref="Evaluate(IntegrityStats, int)"/>.
+    /// </summary>
+    /// <param name="songRate">Rate Amazon says it is decoding; 0 if unknown.</param>
+    public static IntegrityVerdict Evaluate(IntegrityStats stats, int expectedBits, ExternalEqualizer? equalizer, int songRate)
+    {
+        var verdict = Evaluate(stats, expectedBits);
+        if (equalizer is null || verdict.State != IntegrityState.Altered) return verdict;
+        if (songRate > 0 && stats.MixRate > 0 && songRate != stats.MixRate)
+            return new(IntegrityState.Altered, $"alterado: remuestreo de {Khz(songRate)} a {Khz(stats.MixRate)} (además del EQ de {equalizer.Name})");
+        string rate = songRate > 0 ? $", sin remuestreo ({Khz(songRate)})" : "";
+        if (equalizer.Input is { } input)
+        {
+            var before = Evaluate(input, expectedBits);
+            if (before.State == IntegrityState.Intact)
+            {
+                int bits = input.On16Grid == input.NonZero ? 16 : 24;
+                return new(IntegrityState.Equalized, $"intacto hasta el EQ ({bits} bit); EQ de {equalizer.Name}{rate}");
+            }
+            if (before.State == IntegrityState.Altered)
+                return new(IntegrityState.Altered, $"{before.Text}, antes del EQ de {equalizer.Name}");
+        }
+        return new(IntegrityState.Equalized, songRate > 0
+            ? $"EQ de {equalizer.Name}{rate}"
+            : $"EQ de {equalizer.Name} (cambia las muestras a propósito)");
+    }
+
+    private static string Khz(int rate) => $"{rate / 1000.0:0.#} kHz";
 }

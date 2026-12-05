@@ -81,6 +81,19 @@ public class TrackHistoryTests
     }
 
     [Fact]
+    public void ASongPlayedWithAnEqualizerKeepsItWhenItCannotBeCheckedForAMoment()
+    {
+        var h = new TrackHistory();
+        h.Update(Playing("A", "UHD96"), "Uno", "X", Now);
+        h.Verify("A", TrackVerification.Equalized);
+        h.Verify("A", TrackVerification.NotVerifiable);
+        Assert.Equal(TrackVerification.Equalized, h.Items[0].Verification);
+        h.Verify("A", TrackVerification.Altered);
+        h.Verify("A", TrackVerification.Equalized);
+        Assert.Equal(TrackVerification.Altered, h.Items[0].Verification);
+    }
+
+    [Fact]
     public void AVerdictForAnotherSongIsIgnored()
     {
         var h = new TrackHistory();

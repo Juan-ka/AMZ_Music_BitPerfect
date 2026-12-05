@@ -30,6 +30,7 @@ public sealed class TrayIcon : IDisposable
             [OverallState.Ok] = Dot(Color.FromArgb(46, 160, 67)),
             [OverallState.Attention] = Dot(Color.FromArgb(214, 158, 46)),
             [OverallState.Problem] = Dot(Color.FromArgb(207, 34, 46)),
+            [OverallState.Equalized] = Dot(Color.FromArgb(0, 120, 212)),   // blue: with EQ on purpose, not bit-perfect
         };
         _menu.Opening += (_, _) => BuildMenu();
         _icon = new Forms.NotifyIcon

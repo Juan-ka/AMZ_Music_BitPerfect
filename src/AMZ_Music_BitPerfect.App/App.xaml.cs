@@ -78,6 +78,13 @@ public partial class App : System.Windows.Application
         }));
         _engine.Activity += _activity.Write;
         _engine.StatusChanged += status => Dispatcher.BeginInvoke(() => OnStatus(status));
+        // Asked to play through another output: remembered as if chosen in the settings
+        _engine.DacChosenByRequest += endpointId => Dispatcher.BeginInvoke(() =>
+        {
+            if (_exiting) return;
+            _settings.DacEndpointId = endpointId;
+            _settings.Save();
+        });
         _engine.Start();
 
         // The wizard opens with the engine's first status, once it knows which DAC it is using.
