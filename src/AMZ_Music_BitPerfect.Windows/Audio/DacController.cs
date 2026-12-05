@@ -49,13 +49,13 @@ public sealed class DacController : IDacControl
 
     public string? SetRate(int rate)
     {
-        if (Device() is not { } device) return "el DAC no está conectado";
+        if (Device() is not { } device) return L.T("el DAC no está conectado", "the DAC is not connected");
         if (!LayoutsKnown) LearnLayouts();
         if (!_layouts.TryGetValue(rate, out var endpointFormat))
         {
             // Unknown (the DAC was busy when we asked): reuse the container of its
             // current default format, which the DAC accepted when it was set.
-            if (AudioEndpoints.DefaultFormat(device) is not { ContainerBits: 24 or 32 } current) return $"el DAC no acepta {rate} Hz a 24 bit";
+            if (AudioEndpoints.DefaultFormat(device) is not { ContainerBits: 24 or 32 } current) return L.T($"el DAC no acepta {rate} Hz a 24 bit", $"the DAC does not accept {rate} Hz at 24 bit");
             endpointFormat = WaveFormatExtensible.Pcm(rate, current.ContainerBits, 24);
         }
         var mixFormat = WaveFormatExtensible.Float32(rate);
@@ -67,7 +67,7 @@ public sealed class DacController : IDacControl
             Marshal.StructureToPtr(endpointFormat, endpointPointer, false);
             Marshal.StructureToPtr(mixFormat, mixPointer, false);
             int hr = policy.SetDeviceFormat(Endpoint.Id, endpointPointer, mixPointer);
-            return hr == 0 ? null : $"Windows rechazó el formato (0x{hr:X8})";
+            return hr == 0 ? null : L.T($"Windows rechazó el formato (0x{hr:X8})", $"Windows rejected the format (0x{hr:X8})");
         }
         finally
         {

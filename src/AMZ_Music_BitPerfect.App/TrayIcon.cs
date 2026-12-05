@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using AMZ_Music_BitPerfect.Windows;
 using Forms = System.Windows.Forms;
+using AMZ_Music_BitPerfect.Core;
 
 namespace AMZ_Music_BitPerfect.App;
 
@@ -36,7 +37,7 @@ public sealed class TrayIcon : IDisposable
         _icon = new Forms.NotifyIcon
         {
             Icon = _icons[OverallState.Inactive],
-            Text = "AMZ_Music_BitPerfect · iniciando",
+            Text = L.T("AMZ_Music_BitPerfect · iniciando", "AMZ_Music_BitPerfect · starting"),
             ContextMenuStrip = _menu,
             Visible = true,
         };
@@ -80,27 +81,27 @@ public sealed class TrayIcon : IDisposable
     private void BuildMenu()
     {
         _menu.Items.Clear();
-        var panel = new Forms.ToolStripMenuItem("Abrir el panel");
+        var panel = new Forms.ToolStripMenuItem(L.T("Abrir el panel", "Open the panel"));
         panel.Font = new Font(panel.Font, FontStyle.Bold);
         panel.Click += (_, _) => PanelRequested?.Invoke();
         _menu.Items.Add(panel);
-        var settings = new Forms.ToolStripMenuItem("Ajustes…");
+        var settings = new Forms.ToolStripMenuItem(L.T("Ajustes…", "Settings…"));
         settings.Click += (_, _) => SettingsRequested?.Invoke();
         _menu.Items.Add(settings);
 
         _menu.Items.Add(new Forms.ToolStripSeparator());
-        _menu.Items.Add(new Forms.ToolStripMenuItem(Fit(_status?.Headline ?? "Iniciando…", 120)) { Enabled = false });
+        _menu.Items.Add(new Forms.ToolStripMenuItem(Fit(_status?.Headline ?? L.T("Iniciando…", "Starting…"), 120)) { Enabled = false });
 
-        var recent = new Forms.ToolStripMenuItem("Actividad reciente");
+        var recent = new Forms.ToolStripMenuItem(L.T("Actividad reciente", "Recent activity"));
         foreach (var line in _activity.Recent.Reverse()) recent.DropDownItems.Add(new Forms.ToolStripMenuItem(Fit(line, 140)) { Enabled = false });
         recent.DropDownItems.Add(new Forms.ToolStripSeparator());
-        var open = new Forms.ToolStripMenuItem("Abrir el registro completo");
+        var open = new Forms.ToolStripMenuItem(L.T("Abrir el registro completo", "Open the full log"));
         open.Click += (_, _) => OpenActivityFile(_activity);
         recent.DropDownItems.Add(open);
         _menu.Items.Add(recent);
 
         _menu.Items.Add(new Forms.ToolStripSeparator());
-        var exit = new Forms.ToolStripMenuItem("Salir (deja el DAC a su máximo)");
+        var exit = new Forms.ToolStripMenuItem(L.T("Salir (deja el DAC a su máximo)", "Exit (leaves the DAC at its maximum)"));
         exit.Click += (_, _) => ExitRequested?.Invoke();
         _menu.Items.Add(exit);
     }

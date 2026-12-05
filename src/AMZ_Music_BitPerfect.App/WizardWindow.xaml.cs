@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using AMZ_Music_BitPerfect.Windows;
 using AMZ_Music_BitPerfect.Windows.Audio;
+using AMZ_Music_BitPerfect.Core;
 
 namespace AMZ_Music_BitPerfect.App;
 
@@ -86,8 +87,8 @@ public partial class WizardWindow : Window
         _page = Math.Clamp(page, 0, _pages.Length - 1);
         for (int i = 0; i < _pages.Length; i++) _pages[i].Visibility = i == _page ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = _page > 0 ? Visibility.Visible : Visibility.Collapsed;
-        NextButton.Content = _page == _pages.Length - 1 ? "Terminar" : "Siguiente";
-        StepText.Text = $"Paso {_page + 1} de {_pages.Length}";
+        NextButton.Content = _page == _pages.Length - 1 ? L.T("Terminar", "Finish") : L.T("Siguiente", "Next");
+        StepText.Text = L.T($"Paso {_page + 1} de {_pages.Length}", $"Step {_page + 1} of {_pages.Length}");
         if (_page == 2) ShowChecks();
     }
 
@@ -95,8 +96,8 @@ public partial class WizardWindow : Window
     {
         bool same = DacCombo.SelectedItem is AudioEndpoint dac && WindowsCombo.SelectedItem is AudioEndpoint output && dac.Id == output.Id;
         WindowsHint.Text = same
-            ? "⚠ Es el mismo que el DAC. Elige otro dispositivo si tienes alguno."
-            : "Bien: la música irá al DAC y lo demás a este dispositivo.";
+            ? L.T("⚠ Es el mismo que el DAC. Elige otro dispositivo si tienes alguno.", "⚠ It is the same as the DAC. Choose another device if you have one.")
+            : L.T("Bien: la música irá al DAC y lo demás a este dispositivo.", "Good: the music will go to the DAC and everything else to this device.");
         WindowsHint.Foreground = same ? StatusText.Resource("SystemFillColorCautionBrush") : StatusText.Resource("TextFillColorSecondaryBrush");
     }
 
@@ -108,7 +109,7 @@ public partial class WizardWindow : Window
         {
             ChecksList.Children.Add(new TextBlock
             {
-                Text = "✓  No hay nada que corregir ahora mismo.",
+                Text = L.T("✓  No hay nada que corregir ahora mismo.", "✓  Nothing to fix right now."),
                 Style = (Style)FindResource("Texto"),
                 Foreground = StatusText.Resource("SystemFillColorSuccessBrush"),
             });

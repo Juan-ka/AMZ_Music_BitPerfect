@@ -35,6 +35,7 @@ El modo exclusivo de Amazon no lo resuelve: Amazon lo abandona al primer cambio 
   - DAC desconectado;
   - servicio de audio de Windows bloqueado.
 - **Panel junto al reloj.** Muestra la canción, la calidad, el formato del DAC, la verificación y las últimas canciones. Hay un asistente para la primera configuración y la opción de iniciar con Windows.
+- **En español y en inglés.** Usa el idioma de Windows: español si Windows está en cualquier variante de español, inglés en cualquier otro caso. Se puede cambiar en Ajustes > Idioma.
 
 ## Requisitos
 
@@ -72,7 +73,6 @@ Para actualizar: cierra la app (clic derecho en el icono, «Salir») y sustituye
 
 ## Limitaciones
 
-- La interfaz está solo en español.
 - Depende del formato del log de Amazon Music y de interfaces no documentadas de Windows. Una actualización de cualquiera de los dos puede romperla.
 - Solo estéreo. Sin probar todavía:
   - Dolby Atmos / 360;
@@ -106,7 +106,10 @@ dotnet test
 - makes sure the best available version plays;
 - checks that the samples reach the DAC untouched.
 
-The user interface is in Spanish only.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/capturas/panel-dark.png">
+  <img src="docs/capturas/panel-light.png" alt="AMZ_Music_BitPerfect panel next to the clock" width="380">
+</picture>
 
 > Independent project, not affiliated with Amazon. "Amazon Music" is a trademark of Amazon.com, Inc. or its affiliates.
 
@@ -125,6 +128,7 @@ Amazon's exclusive mode doesn't help: Amazon drops it at the first rate change.
 - **Verification.** Captures what reaches the DAC and checks every sample sits exactly on the 16 or 24-bit grid: green means bit-perfect, amber means it can't be checked, red means altered. Blue means a compatible equalizer processes the DAC: the audio changes on purpose and the app checks there is no resampling.
 - Compatible with EasyEqualizerjk.
 - **Warnings with fixes.** Covers volume below 100 %, Amazon on another output, other apps on the DAC and exclusive mode.
+- **English and Spanish.** It follows the Windows language: Spanish if Windows is in any variety of Spanish, English for any other language. It can be changed in Settings > Language.
 
 **Requirements:**
 
@@ -140,7 +144,7 @@ Amazon's exclusive mode doesn't help: Amazon drops it at the first rate change.
 3. The exe is not signed, so Windows SmartScreen may warn you: choose "More info", then "Run anyway".
 4. A wizard asks for your DAC, the output for Windows sounds and whether to start with Windows.
 
-**Lower your amplifier volume before using the "Subir al 100 %" (raise to 100 %) buttons.** Bit-perfect needs Windows and Amazon at 100 %; set the volume on the DAC or amplifier.
+**Lower your amplifier volume before using the "Raise to 100%" buttons.** Bit-perfect needs Windows and Amazon at 100 %; set the volume on the DAC or amplifier.
 
 **What it changes on your system:**
 

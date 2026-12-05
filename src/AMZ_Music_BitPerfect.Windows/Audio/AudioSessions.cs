@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using AMZ_Music_BitPerfect.Windows.Interop;
+using AMZ_Music_BitPerfect.Core;
 
 namespace AMZ_Music_BitPerfect.Windows.Audio;
 
@@ -106,7 +107,7 @@ public static class AudioSessions
 
     private static string ProcessName(uint pid)
     {
-        if (pid == 0) return "(sonidos del sistema)";
+        if (pid == 0) return L.T("(sonidos del sistema)", "(system sounds)");
         try { return Process.GetProcessById((int)pid).ProcessName; }
         catch { return $"pid {pid}"; }
     }

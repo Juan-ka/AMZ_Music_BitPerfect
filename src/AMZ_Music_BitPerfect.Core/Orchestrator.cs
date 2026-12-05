@@ -115,7 +115,7 @@ public sealed class Orchestrator
         _settings = settings ?? new OrchestratorSettings();
     }
 
-    /// <summary>Human-readable account of each decision (Spanish, for the activity log and the UI).</summary>
+    /// <summary>Human-readable account of each decision (in the interface language, for the activity log and the UI).</summary>
     public event Action<string>? Activity;
 
     public OrchestratorSettings Settings => _settings;
@@ -123,7 +123,7 @@ public sealed class Orchestrator
     public void UpdateSettings(OrchestratorSettings settings)
     {
         _settings = settings;
-        if (!settings.ReloadEnabled && _phase != ReloadPhase.None) EndReload("recarga desactivada en los ajustes");
+        if (!settings.ReloadEnabled && _phase != ReloadPhase.None) EndReload(L.T("recarga desactivada en los ajustes", "reload turned off in the settings"));
     }
 
     public OrchestratorSnapshot Snapshot => new(
@@ -154,7 +154,7 @@ public sealed class Orchestrator
     public void Start()
     {
         if (!_amazonPlaying && _settings.ParkAtMaxWhenIdle)
-            Park("Amazon no está sonando: DAC al máximo para que la próxima música se prepare en la mejor calidad");
+            Park(L.T("Amazon no está sonando: DAC al máximo para que la próxima música se prepare en la mejor calidad", "Amazon is not playing: DAC at its maximum so the next music is prepared in the best quality"));
         else
             Evaluate();
     }
@@ -162,7 +162,7 @@ public sealed class Orchestrator
     /// <summary>Gives Amazon its sound back if a reload left it muted (the app is closing).</summary>
     public void Stop()
     {
-        if (_phase != ReloadPhase.None) EndReload("la app se cierra: cancelo la recarga");
+        if (_phase != ReloadPhase.None) EndReload(L.T("la app se cierra: cancelo la recarga", "the app is closing: reload cancelled"));
     }
 
     public void Handle(AmazonEvent e)
@@ -191,13 +191,13 @@ public sealed class Orchestrator
                 FinishReload();
                 break;
             case UserCommand command when _phase != ReloadPhase.None && !IsOwn(command):
-                EndReload("has usado Amazon durante la recarga: la cancelo");
+                EndReload(L.T("has usado Amazon durante la recarga: la cancelo", "you used Amazon during the reload: reload cancelled"));
                 break;
             case ExclusiveModeChanged { Enabled: true }:
-                Report("Aviso: el modo exclusivo de Amazon está activado. No aporta nada con esta app y Amazon lo abandona al primer cambio de frecuencia; conviene desactivarlo.");
+                Report(L.T("Aviso: el modo exclusivo de Amazon está activado. No aporta nada con esta app y Amazon lo abandona al primer cambio de frecuencia; conviene desactivarlo.", "Warning: Amazon's exclusive mode is on. It adds nothing with this app and Amazon drops it at the first rate change; better turn it off."));
                 break;
             case OutputOpened { Exclusive: true } opened:
-                Report($"Amazon abrió el DAC en modo exclusivo a {Khz(opened.Rate)}: no se puede verificar el bit-perfect hasta que vuelva a modo compartido.");
+                Report(L.T($"Amazon abrió el DAC en modo exclusivo a {Khz(opened.Rate)}: no se puede verificar el bit-perfect hasta que vuelva a modo compartido.", $"Amazon opened the DAC in exclusive mode at {Khz(opened.Rate)}: bit-perfect cannot be verified until it goes back to shared mode."));
                 break;
         }
     }
@@ -235,11 +235,11 @@ public sealed class Orchestrator
         _dacBusyBy = by;
         if (by is not null)
         {
-            if (_phase != ReloadPhase.None) EndReload($"{by} está usando el DAC: cancelo la recarga");
-            Report($"{by} está usando el DAC: no cambio su frecuencia hasta que termine");
+            if (_phase != ReloadPhase.None) EndReload(L.T($"{by} está usando el DAC: cancelo la recarga", $"{by} is using the DAC: reload cancelled"));
+            Report(L.T($"{by} está usando el DAC: no cambio su frecuencia hasta que termine", $"{by} is using the DAC: its rate stays as it is until it finishes"));
             return;
         }
-        Report("El DAC vuelve a estar libre");
+        Report(L.T("El DAC vuelve a estar libre", "The DAC is free again"));
         if (_amazonPlaying) Evaluate();
     }
 
@@ -249,7 +249,7 @@ public sealed class Orchestrator
         var now = _clock.Now;
         if (_muted && now - _mutedAt >= _settings.MaxSilence)
         {
-            EndReload("la recarga tardaba demasiado: devuelvo el sonido");
+            EndReload(L.T("la recarga tardaba demasiado: devuelvo el sonido", "the reload was taking too long: sound restored"));
             Evaluate();
         }
 
@@ -259,14 +259,14 @@ public sealed class Orchestrator
                 SendPrevious();   // capability log line not seen; try anyway
                 break;
             case ReloadPhase.WaitingRestart when now >= _deadline:
-                EndReload("Amazon no respondió a «anterior»");
+                EndReload(L.T("Amazon no respondió a «anterior»", "Amazon did not respond to “previous”"));
                 Evaluate();
                 break;
             case ReloadPhase.ReturningFromPrevious when now >= _deadline:
                 if (_nextAttempts < 3) SendNext();
                 else
                 {
-                    EndReload("Amazon no volvió a la canción con «siguiente»");
+                    EndReload(L.T("Amazon no volvió a la canción con «siguiente»", "Amazon did not go back to the song with “next”"));
                     Evaluate();
                 }
                 break;
@@ -274,7 +274,7 @@ public sealed class Orchestrator
                 if (_awaitingOutput) FinishReload();
                 else
                 {
-                    EndReload("Amazon no informó de la calidad tras la recarga: devuelvo el sonido");
+                    EndReload(L.T("Amazon no informó de la calidad tras la recarga: devuelvo el sonido", "Amazon did not report the quality after the reload: sound restored"));
                     Evaluate();
                 }
                 break;
@@ -282,7 +282,7 @@ public sealed class Orchestrator
 
         if (!_amazonPlaying && _phase == ReloadPhase.None && _settings.ParkAtMaxWhenIdle && !_parkedAtMax && _dacBusyBy is null
             && _notPlayingSince is { } since && now - since >= _settings.IdleDelay)
-            Park("Amazon en pausa: DAC al máximo para que la próxima música se prepare en la mejor calidad");
+            Park(L.T("Amazon en pausa: DAC al máximo para que la próxima música se prepare en la mejor calidad", "Amazon paused: DAC at its maximum so the next music is prepared in the best quality"));
     }
 
     private void Park(string why)
@@ -337,7 +337,7 @@ public sealed class Orchestrator
         {
             // Lossy fast start (LOW after a resume or seek): aim at the best lossless
             // version so it plays untouched as soon as Amazon switches to it.
-            if (best.IsKnown) SwitchTo(Math.Min(best.Rate, _dac.MaxRate), $"Amazon arranca en calidad {a.Quality} (con pérdida); preparo el DAC para {a.BestQuality}");
+            if (best.IsKnown) SwitchTo(Math.Min(best.Rate, _dac.MaxRate), L.T($"Amazon arranca en calidad {a.Quality} (con pérdida); preparo el DAC para {a.BestQuality}", $"Amazon starts in {a.Quality} quality (lossy); getting the DAC ready for {a.BestQuality}"));
             return;
         }
 
@@ -349,8 +349,8 @@ public sealed class Orchestrator
             return;
         }
         if (best.IsBetterThan(playing) && WasReloaded(_asin))
-            Report($"{_asin}: suena {a.Quality} aunque existe {a.BestQuality}; mantengo el bit-perfect de lo que suena");
-        SwitchTo(playing.Rate, $"{_asin} suena en {a.Quality} ({playing})");
+            Report(L.T($"{_asin}: suena {a.Quality} aunque existe {a.BestQuality}; mantengo el bit-perfect de lo que suena", $"{_asin}: playing {a.Quality} although {a.BestQuality} exists; keeping what plays bit-perfect"));
+        SwitchTo(playing.Rate, L.T($"{_asin} suena en {a.Quality} ({playing})", $"{_asin} plays in {a.Quality} ({playing})"));
     }
 
     private void OnTrackStarted(TrackStarted started)
@@ -377,7 +377,7 @@ public sealed class Orchestrator
                     _intermediateAsin = started.Asin;
                     _nextAttempts = 0;
                     _deadline = _clock.Now + _settings.CapabilityTimeout;
-                    Report($"Amazon fue a la canción anterior ({started.Asin}) y ya preparó la cola de nuevo");
+                    Report(L.T($"Amazon fue a la canción anterior ({started.Asin}) y ya preparó la cola de nuevo", $"Amazon went to the previous song ({started.Asin}) and has prepared the queue again"));
                 }
                 return;
             case ReloadPhase.ReturningFromPrevious:
@@ -393,7 +393,7 @@ public sealed class Orchestrator
 
     private void CancelForAnotherSong()
     {
-        EndReload("has cambiado de canción: cancelo la recarga");
+        EndReload(L.T("has cambiado de canción: cancelo la recarga", "you changed song: reload cancelled"));
         _reloadedAsin = "";
     }
 
@@ -404,14 +404,14 @@ public sealed class Orchestrator
         _reloadAsin = _asin;
         _phase = ReloadPhase.RaisingDac;
         _deadline = _clock.Now + _settings.CapabilityTimeout;
-        Report($"{_asin}: Amazon la preparó en {a.Quality} pero existe {a.BestQuality}; la recargo en silencio con el DAC al máximo");
+        Report(L.T($"{_asin}: Amazon la preparó en {a.Quality} pero existe {a.BestQuality}; la recargo en silencio con el DAC al máximo", $"{_asin}: Amazon prepared it in {a.Quality} but {a.BestQuality} exists; reloading it silently with the DAC at its maximum"));
         Mute();
         if (_dac.CurrentRate == _dac.MaxRate && _capability.Rate == _dac.MaxRate)
         {
             SendPrevious();   // Amazon already sees the maximum
             return;
         }
-        SwitchTo(_dac.MaxRate, "DAC al máximo para que Amazon prepare la mejor versión");
+        SwitchTo(_dac.MaxRate, L.T("DAC al máximo para que Amazon prepare la mejor versión", "DAC at its maximum so Amazon prepares the best version"));
     }
 
     private void SendPrevious()
@@ -421,10 +421,10 @@ public sealed class Orchestrator
         _deadline = _clock.Now + _settings.CommandTimeout;
         _previousSentAt = _clock.Now;
         if (_player.Previous())
-            Report("«anterior» enviado para que Amazon vuelva a preparar la cola");
+            Report(L.T("«anterior» enviado para que Amazon vuelva a preparar la cola", "“previous” sent so Amazon prepares the queue again"));
         else
         {
-            EndReload("no se pudo enviar «anterior» a Amazon");
+            EndReload(L.T("no se pudo enviar «anterior» a Amazon", "could not send “previous” to Amazon"));
             Evaluate();
         }
     }
@@ -434,7 +434,7 @@ public sealed class Orchestrator
         _nextAttempts++;
         _deadline = _clock.Now + _settings.NextRetryDelay;
         _nextSentAt = _clock.Now;
-        Report(_player.Next() ? $"«siguiente» enviado para volver a la canción (intento {_nextAttempts})" : "no se pudo enviar «siguiente» a Amazon");
+        Report(_player.Next() ? L.T($"«siguiente» enviado para volver a la canción (intento {_nextAttempts})", $"“next” sent to go back to the song (attempt {_nextAttempts})") : L.T("no se pudo enviar «siguiente» a Amazon", "could not send “next” to Amazon"));
     }
 
     private void BeginSettling()
@@ -451,18 +451,18 @@ public sealed class Orchestrator
         if (!AmazonQuality.IsLossless(a.Quality))
         {
             // Lossy fast start: get the DAC ready for the lossless version and keep waiting.
-            if (best.IsKnown) SwitchTo(Math.Min(best.Rate, _dac.MaxRate), $"Amazon arranca en calidad {a.Quality} (con pérdida); preparo el DAC para {a.BestQuality}");
+            if (best.IsKnown) SwitchTo(Math.Min(best.Rate, _dac.MaxRate), L.T($"Amazon arranca en calidad {a.Quality} (con pérdida); preparo el DAC para {a.BestQuality}", $"Amazon starts in {a.Quality} quality (lossy); getting the DAC ready for {a.BestQuality}"));
             return;
         }
         var playing = PlayingFormat(a);
         if (best.IsBetterThan(playing))
         {
-            EndReload($"{_asin}: Amazon no la mejoró ({a.Quality}); mantengo el bit-perfect de lo que suena");
+            EndReload(L.T($"{_asin}: Amazon no la mejoró ({a.Quality}); mantengo el bit-perfect de lo que suena", $"{_asin}: Amazon did not improve it ({a.Quality}); keeping what plays bit-perfect"));
             Evaluate();
             return;
         }
         int before = _dac.CurrentRate;
-        SwitchTo(playing.Rate, $"{_asin} suena en {a.Quality} ({playing})");
+        SwitchTo(playing.Rate, L.T($"{_asin} suena en {a.Quality} ({playing})", $"{_asin} plays in {a.Quality} ({playing})"));
         if (_dac.CurrentRate == before)
         {
             FinishReload();   // no format change, nothing to wait for
@@ -473,7 +473,7 @@ public sealed class Orchestrator
     }
 
     private void FinishReload() =>
-        EndReload($"{_reloadAsin} recargada: suena en su mejor versión y Amazon ha preparado la cola en la mejor calidad");
+        EndReload(L.T($"{_reloadAsin} recargada: suena en su mejor versión y Amazon ha preparado la cola en la mejor calidad", $"{_reloadAsin} reloaded: it plays in its best version and Amazon has prepared the queue in the best quality"));
 
     private void EndReload(string why)
     {
@@ -521,8 +521,8 @@ public sealed class Orchestrator
         if (current == rate) return;
         var error = _dac.SetRate(rate);
         Report(error is null
-            ? $"DAC de {Khz(current)} a {Khz(rate)}: {why}"
-            : $"No se pudo poner el DAC a {Khz(rate)} ({error})");
+            ? L.T($"DAC de {Khz(current)} a {Khz(rate)}: {why}", $"DAC from {Khz(current)} to {Khz(rate)}: {why}")
+            : L.T($"No se pudo poner el DAC a {Khz(rate)} ({error})", $"Could not set the DAC to {Khz(rate)} ({error})"));
     }
 
     private static string Khz(int rate) => rate > 0 ? $"{rate / 1000.0:0.#} kHz" : "?";

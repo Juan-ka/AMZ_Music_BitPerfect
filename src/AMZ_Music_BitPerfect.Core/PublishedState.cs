@@ -21,7 +21,9 @@ namespace AMZ_Music_BitPerfect.Core;
 /// decodes and its best version), verification {state ("silent", "intact",
 /// "altered", "notVerifiable", "equalized"), text}, reloading and dacInUseBy (null,
 /// or the app using the DAC, during which its rate is not changed). Version 1 only
-/// gains fields; a change that breaks readers raises the version.
+/// gains fields; a change that breaks readers raises the version. The headline and
+/// verification text are for people, in the interface language (Spanish or English):
+/// readers should rely on the codes.
 /// </para>
 /// </summary>
 public sealed record PublishedState(

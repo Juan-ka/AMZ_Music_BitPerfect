@@ -73,13 +73,13 @@ public partial class PanelWindow : Window
         Dot.Fill = StatusText.StateBrush(s.State);
         Headline.Text = s.Headline;
 
-        SongTitle.Text = s.Title.Length > 0 ? s.Title : s.PlayingQuality.Length > 0 ? "(sin título)" : "Nada sonando";
+        SongTitle.Text = s.Title.Length > 0 ? s.Title : s.PlayingQuality.Length > 0 ? L.T("(sin título)", "(untitled)") : L.T("Nada sonando", "Nothing playing");
         SongArtist.Text = s.Artist;
         SongArtist.Visibility = s.Artist.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         PlayingText.Text = s.PlayingQuality.Length > 0 ? $"{StatusText.Describe(s.Playing)} ({s.PlayingQuality})" : "—";
         BestText.Text = s.BestQuality.Length > 0 ? $"{StatusText.Describe(s.Best)} ({s.BestQuality})" : "—";
-        DacText.Text = s.DacName.Length > 0 ? $"{s.DacName} · {StatusText.Khz(s.DacRate)}" : "ninguno";
+        DacText.Text = s.DacName.Length > 0 ? $"{s.DacName} · {StatusText.Khz(s.DacRate)}" : L.T("ninguno", "none");
         IntegrityText.Text = s.Integrity.Text;
 
         ShowWarnings(s.Warnings);
@@ -156,10 +156,10 @@ public partial class PanelWindow : Window
         var lines = new List<string>
         {
             $"{t.StartedAt:HH:mm} · {StatusText.MarkMeaning(t.Verification)}",
-            $"Sonó {StatusText.Describe(t.Playing)} ({t.Quality})",
+            L.T($"Sonó {StatusText.Describe(t.Playing)} ({t.Quality})", $"Played {StatusText.Describe(t.Playing)} ({t.Quality})"),
         };
-        if (t.Best.IsBetterThan(t.Playing)) lines.Add($"Existe {StatusText.Describe(t.Best)} ({t.BestQuality})");
-        if (t.Reloaded) lines.Add("Recargada para sonar en su mejor versión");
+        if (t.Best.IsBetterThan(t.Playing)) lines.Add(L.T($"Existe {StatusText.Describe(t.Best)} ({t.BestQuality})", $"Also available in {StatusText.Describe(t.Best)} ({t.BestQuality})"));
+        if (t.Reloaded) lines.Add(L.T("Recargada para sonar en su mejor versión", "Reloaded to play in its best version"));
         return string.Join(Environment.NewLine, lines);
     }
 }

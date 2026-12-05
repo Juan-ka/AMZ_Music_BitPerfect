@@ -46,10 +46,10 @@ public static class StatusText
 
     public static string MarkMeaning(TrackVerification verification) => verification switch
     {
-        TrackVerification.BitPerfect => "llegó al DAC bit-perfect",
-        TrackVerification.Altered => "llegó al DAC alterada",
-        TrackVerification.NotVerifiable => "no se pudo verificar",
-        TrackVerification.Equalized => "llegó al DAC con EQ, sin remuestreo",
-        _ => "sin verificar (sonó poco tiempo)",
+        TrackVerification.BitPerfect => L.T("llegó al DAC bit-perfect", "reached the DAC bit-perfect"),
+        TrackVerification.Altered => L.T("llegó al DAC alterada", "reached the DAC altered"),
+        TrackVerification.NotVerifiable => L.T("no se pudo verificar", "could not be verified"),
+        TrackVerification.Equalized => L.T("llegó al DAC con EQ, sin remuestreo", "reached the DAC with EQ, no resampling"),
+        _ => L.T("sin verificar (sonó poco tiempo)", "not verified (played too briefly)"),
     };
 }

@@ -4,6 +4,15 @@ using AMZ_Music_BitPerfect.Windows.Interop;
 
 namespace AMZ_Music_BitPerfect.Windows.Audio;
 
+public enum AudioFailure
+{
+    None,
+    /// <summary>The Windows audio engine stopped: only restarting the "Windows Audio" service helps.</summary>
+    AudioServiceStopped,
+    /// <summary>The DAC's capture cannot be opened for another reason.</summary>
+    CannotOpen,
+}
+
 /// <summary>
 /// Captures the shared-mode mix sent to the DAC (WASAPI loopback) and counts
 /// how many samples sit exactly on the 16-bit and 24-bit grids. Untouched
@@ -41,16 +50,28 @@ public sealed class IntegrityMonitor : IDisposable
     /// Windows audio engine (audiodg) stopped: seen once in Phase 1; only a
     /// restart of the "Windows Audio" service fixed it.
     /// </summary>
-    public string? Failure
+    public string? Failure => FailureKind switch
+    {
+        AudioFailure.AudioServiceStopped => L.T("El audio de Windows no responde: ninguna app puede sonar. Reinicia el servicio «Audio de Windows» (o el PC)",
+            "Windows audio is not responding: no app can play. Restart the “Windows Audio” service (or the PC)"),
+        AudioFailure.CannotOpen => L.T($"No consigo abrir el audio del DAC (0x{FailingHr:X8})", $"Cannot open the DAC's audio (0x{FailingHr:X8})"),
+        _ => null,
+    };
+
+    private int FailingHr
+    {
+        get { lock (_gate) return _failingHr; }
+    }
+
+    /// <summary>Why the capture cannot be opened, or <see cref="AudioFailure.None"/>.</summary>
+    public AudioFailure FailureKind
     {
         get
         {
             lock (_gate)
             {
-                if (_failingHr == 0 || DateTime.Now - _failingSince < TimeSpan.FromSeconds(3)) return null;
-                return _failingHr == InvalidHandle
-                    ? "El audio de Windows no responde: ninguna app puede sonar. Reinicia el servicio «Audio de Windows» (o el PC)"
-                    : $"No consigo abrir el audio del DAC (0x{_failingHr:X8})";
+                if (_failingHr == 0 || DateTime.Now - _failingSince < TimeSpan.FromSeconds(3)) return AudioFailure.None;
+                return _failingHr == InvalidHandle ? AudioFailure.AudioServiceStopped : AudioFailure.CannotOpen;
             }
         }
     }

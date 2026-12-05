@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using AMZ_Music_BitPerfect.Core;
 
 namespace AMZ_Music_BitPerfect.App;
 
@@ -21,11 +22,11 @@ internal static class FormerName
         foreach (var process in running) process.Dispose();
         if (stillRunning) return moved;   // the old version still writes there: next start
 
-        if (Move(Environment.SpecialFolder.ApplicationData, AppSettings.Folder)) moved.Add("ajustes");
-        if (Move(Environment.SpecialFolder.LocalApplicationData, Path.GetDirectoryName(ActivityLog.Folder)!)) moved.Add("registro de actividad");
+        if (Move(Environment.SpecialFolder.ApplicationData, AppSettings.Folder)) moved.Add(L.T("ajustes", "settings"));
+        if (Move(Environment.SpecialFolder.LocalApplicationData, Path.GetDirectoryName(ActivityLog.Folder)!)) moved.Add(L.T("registro de actividad", "activity log"));
         try
         {
-            if (StartWithWindows.TakeOver(Name)) moved.Add("inicio con Windows");
+            if (StartWithWindows.TakeOver(Name)) moved.Add(L.T("inicio con Windows", "start with Windows"));
         }
         catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException) { }
         return moved;

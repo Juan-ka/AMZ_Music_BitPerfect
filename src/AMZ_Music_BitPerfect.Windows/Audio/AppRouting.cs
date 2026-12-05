@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using AMZ_Music_BitPerfect.Windows.Interop;
+using AMZ_Music_BitPerfect.Core;
 
 namespace AMZ_Music_BitPerfect.Windows.Audio;
 
@@ -69,7 +70,7 @@ public static class AppRouting
     /// </summary>
     public static string? SelfTest(string endpointId)
     {
-        if (AudioEndpoints.Device(endpointId) is not { } device) return "el DAC no está conectado";
+        if (AudioEndpoints.Device(endpointId) is not { } device) return L.T("el DAC no está conectado", "the DAC is not connected");
         IAudioClient? client = null;
         IntPtr mix = IntPtr.Zero;
         try
@@ -79,10 +80,10 @@ public static class AppRouting
             client.Initialize(AudClntShareMode.Shared, 0, 10_000_000, 0, mix, IntPtr.Zero);
             uint self = (uint)Environment.ProcessId;
             int hr = Set(self, endpointId);
-            if (hr != 0) return $"Windows no aceptó la salida por aplicación (0x{hr:X8})";
+            if (hr != 0) return L.T($"Windows no aceptó la salida por aplicación (0x{hr:X8})", $"Windows did not accept the per-app output (0x{hr:X8})");
             var readBack = Get(self);
             Set(self, null);
-            return string.Equals(readBack, endpointId, StringComparison.OrdinalIgnoreCase) ? null : "la lectura de comprobación no coincide";
+            return string.Equals(readBack, endpointId, StringComparison.OrdinalIgnoreCase) ? null : L.T("la lectura de comprobación no coincide", "reading it back does not match");
         }
         catch (Exception ex)
         {

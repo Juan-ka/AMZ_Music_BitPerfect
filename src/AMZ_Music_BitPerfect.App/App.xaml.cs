@@ -26,13 +26,15 @@ public partial class App : System.Windows.Application
     private EngineStatus? _status;
     private bool _wizardPending;
     private bool _exiting;
+    private bool _restart;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 #if DEBUG
-        if (e.Args.Length == 2 && e.Args[0] == "--capturas")
+        if (e.Args.Length is 2 or 3 && e.Args[0] == "--capturas")
         {
+            AppLanguage.Apply(e.Args.Length == 3 ? e.Args[2] : L.Automatic);
             Screenshots.Render(e.Args[1]);
             Shutdown();
             return;
@@ -58,8 +60,9 @@ public partial class App : System.Windows.Application
 
         var movedOver = FormerName.MoveOver();   // before anything reads or writes the app's folders
         _settings = AppSettings.Load();
+        AppLanguage.Apply(_settings.Language);   // before any text or window is created
         if (movedOver.Count > 0)
-            _activity.Write($"Traído del nombre anterior (AmazonBitPerfect): {string.Join(", ", movedOver)}");
+            _activity.Write(L.T($"Traído del nombre anterior (AmazonBitPerfect): {string.Join(", ", movedOver)}", $"Brought over from the former name (AmazonBitPerfect): {string.Join(", ", movedOver)}"));
         _tray = new TrayIcon(_activity);
         _tray.PanelRequested += TogglePanel;
         _tray.SettingsRequested += ShowSettings;
@@ -160,6 +163,12 @@ public partial class App : System.Windows.Application
         };
         window.StartupChanged += SetStartWithWindows;
         window.WizardRequested += ShowWizard;
+        window.LanguageChanged += code =>
+        {
+            _settings.Language = code;
+            _settings.Save();
+        };
+        window.RestartRequested += Restart;
         window.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow = window;
         window.Show();
@@ -207,8 +216,8 @@ public partial class App : System.Windows.Application
         if (string.Equals(AudioEndpoints.WindowsDefault()?.Id, endpointId, StringComparison.OrdinalIgnoreCase)) return;
         var name = AudioEndpoints.Outputs().FirstOrDefault(o => o.Id == endpointId)?.Name ?? endpointId;
         _activity.Write(AudioEndpoints.SetWindowsDefault(endpointId)
-            ? $"Salida predeterminada de Windows: {name}"
-            : $"No se pudo poner {name} como salida predeterminada de Windows");
+            ? L.T($"Salida predeterminada de Windows: {name}", $"Windows default output: {name}")
+            : L.T($"No se pudo poner {name} como salida predeterminada de Windows", $"Could not set {name} as the Windows default output"));
     }
 
     private void SetStartWithWindows(bool enabled)
@@ -216,11 +225,11 @@ public partial class App : System.Windows.Application
         try
         {
             StartWithWindows.Set(enabled);
-            _activity.Write(enabled ? $"Iniciar con Windows: activado ({Environment.ProcessPath})" : "Iniciar con Windows: desactivado");
+            _activity.Write(enabled ? L.T($"Iniciar con Windows: activado ({Environment.ProcessPath})", $"Start with Windows: on ({Environment.ProcessPath})") : L.T("Iniciar con Windows: desactivado", "Start with Windows: off"));
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
         {
-            _activity.Write($"No se pudo cambiar el inicio con Windows ({ex.Message})");
+            _activity.Write(L.T($"No se pudo cambiar el inicio con Windows ({ex.Message})", $"Could not change start with Windows ({ex.Message})"));
         }
     }
 
@@ -231,9 +240,9 @@ public partial class App : System.Windows.Application
             case WarningKind.AudioEngine:
                 if (WindowsAudioService.Restart())
                 {
-                    _activity.Write("Reiniciando el servicio «Audio de Windows»");
+                    _activity.Write(L.T("Reiniciando el servicio «Audio de Windows»", "Restarting the “Windows Audio” service"));
                     System.Windows.MessageBox.Show(
-                        "Windows está reiniciando su audio. Si Amazon Music no vuelve a sonar en unos segundos, ciérralo y ábrelo de nuevo.",
+                        L.T("Windows está reiniciando su audio. Si Amazon Music no vuelve a sonar en unos segundos, ciérralo y ábrelo de nuevo.", "Windows is restarting its audio. If Amazon Music does not play again within a few seconds, close it and open it again."),
                         "AMZ_Music_BitPerfect", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 break;
@@ -242,7 +251,7 @@ public partial class App : System.Windows.Application
                 break;
             case WarningKind.AmazonVolume or WarningKind.DacVolume:
                 var answer = System.Windows.MessageBox.Show(
-                    "La música sonará más fuerte que ahora. Antes, baja el volumen de tu DAC o de tu amplificador.\n\n¿Subo el volumen al 100 %?",
+                    L.T("La música sonará más fuerte que ahora. Antes, baja el volumen de tu DAC o de tu amplificador.\n\n¿Subo el volumen al 100 %?", "The music will play louder than now. First, turn down the volume of your DAC or amplifier.\n\nRaise the volume to 100%?"),
                     "AMZ_Music_BitPerfect", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
                 if (answer == MessageBoxResult.Yes) _engine?.Fix(warning.Kind);
                 break;
@@ -253,6 +262,13 @@ public partial class App : System.Windows.Application
     }
 
     // ---- Exit --------------------------------------------------------------
+
+    /// <summary>Closes the app and opens it again (to apply another language).</summary>
+    private void Restart()
+    {
+        _restart = true;
+        ExitApp();
+    }
 
     private void ExitApp()
     {
@@ -290,6 +306,12 @@ public partial class App : System.Windows.Application
         {
             _singleInstance.ReleaseMutex();
             _singleInstance.Dispose();
+        }
+        if (_restart && Environment.ProcessPath is { } exe)
+        {
+            // Started after the mutex is released, so the new copy does not take itself for a second one.
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true }); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
         }
         base.OnExit(e);
     }

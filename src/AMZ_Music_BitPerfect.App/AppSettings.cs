@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using AMZ_Music_BitPerfect.Core;
 
 namespace AMZ_Music_BitPerfect.App;
 
@@ -14,6 +15,9 @@ public sealed class AppSettings
 
     /// <summary>The first-run wizard was finished or closed (it can be opened again from the settings).</summary>
     public bool WizardCompleted { get; set; }
+
+    /// <summary>"auto" (the Windows language: Spanish if it is Spanish, otherwise English), "es" or "en".</summary>
+    public string Language { get; set; } = L.Automatic;
 
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AMZ_Music_BitPerfect");
     private static string FilePath => Path.Combine(Folder, "ajustes.json");

@@ -1,6 +1,7 @@
 <Window x:Class="AMZ_Music_BitPerfect.App.PanelWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:AMZ_Music_BitPerfect.App"
         Title="AMZ_Music_BitPerfect"
         Width="404" SizeToContent="Height"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
@@ -34,28 +35,28 @@
                         <Grid.RowDefinitions>
                             <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Style="{StaticResource TextoSuave}" Text="Suena" Margin="0,0,14,4" />
+                        <TextBlock Grid.Row="0" Style="{StaticResource TextoSuave}" Text="{local:Tr Es='Suena', En='Playing'}" Margin="0,0,14,4" />
                         <TextBlock Grid.Row="0" Grid.Column="1" x:Name="PlayingText" Style="{StaticResource Texto}" Margin="0,0,0,4" />
-                        <TextBlock Grid.Row="1" Style="{StaticResource TextoSuave}" Text="Mejor versión" Margin="0,0,14,4" />
+                        <TextBlock Grid.Row="1" Style="{StaticResource TextoSuave}" Text="{local:Tr Es='Mejor versión', En='Best version'}" Margin="0,0,14,4" />
                         <TextBlock Grid.Row="1" Grid.Column="1" x:Name="BestText" Style="{StaticResource Texto}" Margin="0,0,0,4" />
                         <TextBlock Grid.Row="2" Style="{StaticResource TextoSuave}" Text="DAC" Margin="0,0,14,4" />
                         <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DacText" Style="{StaticResource Texto}" Margin="0,0,0,4" />
-                        <TextBlock Grid.Row="3" Style="{StaticResource TextoSuave}" Text="Verificación" Margin="0,0,14,0" />
+                        <TextBlock Grid.Row="3" Style="{StaticResource TextoSuave}" Text="{local:Tr Es='Verificación', En='Verification'}" Margin="0,0,14,0" />
                         <TextBlock Grid.Row="3" Grid.Column="1" x:Name="IntegrityText" Style="{StaticResource Texto}" />
                     </Grid>
                 </Border>
 
                 <StackPanel x:Name="WarningList" />
 
-                <TextBlock x:Name="HistoryHeader" Style="{StaticResource Seccion}" Text="Últimas pistas" />
+                <TextBlock x:Name="HistoryHeader" Style="{StaticResource Seccion}" Text="{local:Tr Es='Últimas pistas', En='Recent tracks'}" />
                 <StackPanel x:Name="HistoryList" />
 
                 <Border Height="1" Margin="0,12,0,10" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
                 <DockPanel LastChildFill="False">
-                    <Button x:Name="SettingsButton" Content="Ajustes" Padding="12,4" Margin="0,0,8,0" />
-                    <Button x:Name="ActivityButton" Content="Registro" Padding="12,4" />
-                    <Button x:Name="ExitButton" DockPanel.Dock="Right" Content="Salir" Padding="12,4"
-                            ToolTip="Cierra AMZ_Music_BitPerfect y deja el DAC a su máximo" />
+                    <Button x:Name="SettingsButton" Content="{local:Tr Es='Ajustes', En='Settings'}" Padding="12,4" Margin="0,0,8,0" />
+                    <Button x:Name="ActivityButton" Content="{local:Tr Es='Registro', En='Log'}" Padding="12,4" />
+                    <Button x:Name="ExitButton" DockPanel.Dock="Right" Content="{local:Tr Es='Salir', En='Exit'}" Padding="12,4"
+                            ToolTip="{local:Tr Es='Cierra AMZ_Music_BitPerfect y deja el DAC a su máximo', En='Closes AMZ_Music_BitPerfect and leaves the DAC at its maximum'}" />
                 </DockPanel>
             </StackPanel>
         </Border>

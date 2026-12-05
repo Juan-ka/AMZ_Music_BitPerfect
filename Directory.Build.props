@@ -5,6 +5,6 @@
     <LangVersion>latest</LangVersion>
     <Company>AMZ_Music_BitPerfect</Company>
     <Product>AMZ_Music_BitPerfect</Product>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 </Project>
